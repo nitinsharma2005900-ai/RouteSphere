@@ -186,6 +186,14 @@ async function gpsIngest(req,res) {
   events.push(event); db.saveCollection('gpsEvents',events);
   if (!outOfOrder && !anomaly) {
     const vehicles = db.getCollection('vehicles'); vehicle.currentLat=b.latitude; vehicle.currentLng=b.longitude; vehicle.lastGpsAt=event.timestamp; db.saveCollection('vehicles',vehicles);
+    const shipments=db.getCollection('shipments');
+    for(const shipment of shipments.filter(s=>s.assignedVehicleId===vehicle.id&&!terminal(s))){
+      const minutes=distance(b.latitude,b.longitude,shipment.recipientLat,shipment.recipientLng)*1.25/(speed>=10?speed:40)*60*1.15;
+      shipment.estimatedDelivery=new Date(Date.now()+minutes*60000).toISOString();shipment.etaUpdatedAt=event.receivedAt;shipment.etaSource='GPS_HEURISTIC';
+      if(shipment.status==='DISPATCHED'&&speed>1){shipment.status='IN_TRANSIT';addHistory(shipment,'Movement detected from assigned vehicle GPS');}
+      if(new Date(shipment.estimatedDelivery)>new Date(shipment.deliveryWindowEnd)&&!shipment.isDelayed){shipment.isDelayed=true;shipment.delayReason='Projected arrival exceeds delivery window';notify(shipment,'DELAY_ALERT',shipment.delayReason);}
+    }
+    db.saveCollection('shipments',shipments);
   }
   res.json({status:'ACCEPTED',outOfOrder,anomaly,latest_position_applied:!outOfOrder&&!anomaly,event});
 }

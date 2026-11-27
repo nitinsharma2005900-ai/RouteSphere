@@ -49,6 +49,7 @@ app.get('/api/health', (req, res) => {
 // ==========================================
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body;
+  if(typeof email!=='string'||typeof password!=='string'||email.length>254||password.length>512)return res.status(400).json({error:'Email and password must be valid strings'});
   const users = db.getCollection('users');
   const user = users.find(u => u.email.toLowerCase() === email?.toLowerCase());
 

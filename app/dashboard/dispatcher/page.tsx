@@ -272,6 +272,7 @@ export default function DispatcherDashboard() {
             )}
           </div>
           <LogisticsMap
+            routeGeojson={optimizationResult?.polyline_geojson}
             vehicles={vehicles}
             warehouses={warehouses}
             selectedShipment={selectedShipment}

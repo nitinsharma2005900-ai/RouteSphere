@@ -31,6 +31,7 @@ interface LogisticsMapProps {
   zoomLevel?: number;
   center?: [number, number];
   height?: string;
+  routeGeojson?: {type:string;coordinates:number[][]}|null;
 }
 
 export default function LogisticsMap({
@@ -40,7 +41,8 @@ export default function LogisticsMap({
   driverCoords = null,
   zoomLevel = 11,
   center = [37.7749, -122.4194],
-  height = '480px'
+  height = '480px',
+  routeGeojson=null
 }: LogisticsMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -107,7 +109,7 @@ export default function LogisticsMap({
     import('leaflet').then((module) => {
       renderMarkers(module.default);
     });
-  }, [vehicles, warehouses, selectedShipment, driverCoords, filterStatus,mapReady]);
+  }, [vehicles, warehouses, selectedShipment, driverCoords, filterStatus,mapReady,routeGeojson]);
 
   const escapeHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]||character));
   const renderMarkers = (L: any) => {
@@ -115,6 +117,7 @@ export default function LogisticsMap({
 
     markersLayerRef.current.clearLayers();
     routeLayerRef.current.clearLayers();
+    if(routeGeojson?.type==='LineString'&&routeGeojson.coordinates?.length){L.geoJSON(routeGeojson,{style:{color:'#34d399',weight:4}}).addTo(routeLayerRef.current);}
 
     // 1. Render Warehouses
     warehouses.forEach(wh => {
@@ -216,7 +219,6 @@ export default function LogisticsMap({
       // Draw polyline route connecting origin and destination
       const routePoints = [
         [originLat, originLng],
-        [originLat + (selectedShipment.recipientLat - originLat) * 0.5 + 0.01, originLng + (selectedShipment.recipientLng - originLng) * 0.5 - 0.01],
         [selectedShipment.recipientLat, selectedShipment.recipientLng]
       ];
 
