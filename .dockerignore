@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+.vercel
+artifacts
+test-results
+playwright-report
+backups
+uploads
+server/db-store.json
+*.pdf

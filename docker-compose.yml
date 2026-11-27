@@ -1,71 +1,71 @@
-version: '3.8'
-
 services:
   db:
-    image: postgres:15-alpine
-    container_name: routesphere-postgres
-    restart: always
+    image: postgres:16-alpine
     environment:
       POSTGRES_USER: routesphere
-      POSTGRES_PASSWORD: routesphere_secret
-      POSTGRES_DB: routesphere_db
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: routesphere
+    volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U routesphere -d routesphere_db"]
+      test: [CMD-SHELL, pg_isready -U routesphere]
       interval: 5s
-      timeout: 5s
-      retries: 5
-
+      retries: 10
   redis:
     image: redis:7-alpine
-    container_name: routesphere-redis
-    restart: always
-    ports:
-      - "6379:6379"
-
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      retries: 10
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
-    container_name: routesphere-express-api
-    restart: always
-    ports:
-      - "5000:5000"
-    environment:
-      - NODE_ENV=production
-      - PORT=5000
-      - DATABASE_URL=postgresql://routesphere:routesphere_secret@db:5432/routesphere_db?schema=public
-      - REDIS_URL=redis://redis:6379
-      - JWT_SECRET=routesphere-super-secure-production-jwt-token-secret-key-32chars
+    environment: &api_environment
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://routesphere:${POSTGRES_PASSWORD}@db:5432/routesphere
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN}
+      REDIS_URL: redis://redis:6379
+      OPTIMIZER_SERVICE_URL: http://optimizer:8000
+      CORS_ORIGINS: http://localhost:3000
+    ports: ['127.0.0.1:5000:5000']
     depends_on:
-      db:
-        condition: service_healthy
-
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://localhost:5000/api/health").then(r=>process.exit(r.ok?0:1))']
+      interval: 15s
+      retries: 5
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: [node, server/worker.js]
+    environment: *api_environment
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
   optimizer:
     build:
       context: .
       dockerfile: Dockerfile.optimizer
-    container_name: routesphere-python-optimizer
-    restart: always
-    ports:
-      - "8000:8000"
     environment:
-      - PORT=8000
-
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Set SERVICE_TOKEN}
+      CORE_API_URL: http://api:5000
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://localhost:8000/health")']
+      interval: 15s
+      retries: 5
   frontend:
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    container_name: routesphere-nextjs-ui
-    restart: always
-    ports:
-      - "3000:3000"
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:5000/api
-      - NEXT_PUBLIC_TRACKING_URL=http://localhost:8000
-
+    environment: *api_environment
+    ports: ['127.0.0.1:3000:3000']
+    depends_on: [api, optimizer]
 volumes:
   pgdata:
+  redisdata:
