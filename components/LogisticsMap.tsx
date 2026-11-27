@@ -138,7 +138,7 @@ export default function LogisticsMap({
           <div style="font-family: sans-serif; font-size: 12px; color: #0f172a; padding: 4px;">
             <strong style="color: #064e3b; font-size: 13px;">${escapeHtml(wh.name)}</strong><br/>
             <span>Depot Code: ${escapeHtml(wh.code)}</span><br/>
-            <span>Capacity: ${wh.capacity || 10000} TEU</span>
+            <span>Capacity: ${wh.capacity ?? 'N/A'} units</span>
           </div>
         `)
         .addTo(markersLayerRef.current);
@@ -172,7 +172,7 @@ export default function LogisticsMap({
             <strong style="font-size: 13px; color: #064e3b;">${veh.vehicleNumber}</strong><br/>
             <span>Model: ${veh.model}</span><br/>
             <span>Status: <strong style="color: ${bgColor};">${veh.status}</strong></span><br/>
-            <span>Battery/Fuel: ${veh.fuelLevel || 85}%</span>
+            <span>Battery/Fuel: ${veh.fuelLevel ?? 'N/A'}%</span>
           </div>
         `)
         .addTo(markersLayerRef.current);
@@ -197,7 +197,7 @@ export default function LogisticsMap({
     }
 
     // 4. Render Selected Shipment Origin, Destination & Route Polyline
-    if (selectedShipment && selectedShipment.recipientLat && selectedShipment.recipientLng) {
+    if (selectedShipment && Number.isFinite(selectedShipment.recipientLat) && Number.isFinite(selectedShipment.recipientLng)) {
       const destIcon = L.divIcon({
         className: 'custom-dest-pin',
         html: `
@@ -213,8 +213,8 @@ export default function LogisticsMap({
         .bindPopup(`<strong>Consignee:</strong> ${escapeHtml(selectedShipment.recipientName)}<br/>${escapeHtml(selectedShipment.recipientAddress)}`)
         .addTo(markersLayerRef.current);
 
-      const originLat = selectedShipment.senderLat || 37.6547;
-      const originLng = selectedShipment.senderLng || -122.4077;
+      const originLat = selectedShipment.senderLat ?? 37.6547;
+      const originLng = selectedShipment.senderLng ?? -122.4077;
 
       // Draw polyline route connecting origin and destination
       const routePoints = [

@@ -225,10 +225,7 @@ export default function CustomerDashboard() {
                     Verified Custody Milestones & Chain of Custody
                   </span>
                   <div className="space-y-3">
-                    {(selectedShipment.history || [
-                      { status: 'PENDING', notes: 'Order created in portal', recordedAt: selectedShipment.createdAt },
-                      { status: selectedShipment.status, notes: 'Current verified checkpoint', recordedAt: selectedShipment.updatedAt }
-                    ]).map((h: any, i: number) => (
+                    {(selectedShipment.history || []).map((h: any, i: number) => (
                       <div key={i} className="flex items-start space-x-3 text-xs">
                         <div className="w-2.5 h-2.5 mt-1 rounded-full bg-emerald-400 flex-shrink-0"></div>
                         <div>

@@ -256,13 +256,7 @@ export default function AdminDashboard() {
               </button>
             </div>
             <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-              {(vehicles.length ? vehicles : [
-                { id: 'VEH-01', vehicleNumber: 'RS-TRK-01', make: 'Freightliner', model: 'eCascadia', status: 'IN_TRANSIT', fuelLevel: 84, capacityWeightKg: 18000 },
-                { id: 'VEH-02', vehicleNumber: 'RS-TRK-02', make: 'Volvo', model: 'VNR Electric', status: 'ASSIGNED', fuelLevel: 92, capacityWeightKg: 15000 },
-                { id: 'VEH-03', vehicleNumber: 'RS-TRK-03', make: 'Ford', model: 'E-Transit 350', status: 'AVAILABLE', fuelLevel: 76, capacityWeightKg: 2200 },
-                { id: 'VEH-04', vehicleNumber: 'RS-TRK-04', make: 'Rivian', model: 'Commercial Van', status: 'MAINTENANCE', fuelLevel: 45, capacityWeightKg: 2500 },
-                { id: 'VEH-05', vehicleNumber: 'RS-TRK-05', make: 'Mercedes', model: 'eActros', status: 'IN_TRANSIT', fuelLevel: 88, capacityWeightKg: 14000 },
-              ]).map((veh, i) => (
+              {vehicles.map((veh, i) => (
                 <div key={i} className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80 flex items-center justify-between text-xs">
                   <div>
                     <span className="font-bold text-slate-200">{veh.vehicleNumber}</span>
@@ -301,13 +295,7 @@ export default function AdminDashboard() {
               </h3>
             </div>
             <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-              {(drivers.length ? drivers : [
-                { name: 'David Miller', licenseNumber: 'DL-CA-994101', status: 'ASSIGNED', safetyScore: 99.2, totalDeliveries: 155 },
-                { name: 'James Wilson', licenseNumber: 'DL-CA-994102', status: 'AVAILABLE', safetyScore: 98.4, totalDeliveries: 190 },
-                { name: 'Maria Rodriguez', licenseNumber: 'DL-CA-994105', status: 'ON_DUTY', safetyScore: 97.9, totalDeliveries: 220 },
-                { name: 'Michael Chang', licenseNumber: 'DL-CA-994103', status: 'ASSIGNED', safetyScore: 99.0, totalDeliveries: 142 },
-                { name: 'Kevin Patel', licenseNumber: 'DL-CA-994107', status: 'AVAILABLE', safetyScore: 96.8, totalDeliveries: 110 },
-              ]).map((drv, i) => (
+              {drivers.map((drv, i) => (
                 <div key={i} className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80 flex items-center justify-between text-xs">
                   <div>
                     <span className="font-bold text-slate-200">{drv.name}</span>

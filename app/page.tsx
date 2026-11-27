@@ -221,19 +221,19 @@ export default function HomePage() {
             <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>SYSTEM METRIC</span>
+                  <span>ROLE ACCESS</span>
                   <Activity className="w-4 h-4 text-emerald-400" />
                 </div>
-                <div className="text-2xl font-bold text-white">99.4%</div>
-                <p className="text-xs text-slate-400">On-time delivery performance score across regional hubs</p>
+                <div className="text-2xl font-bold text-white">5 Workspaces</div>
+                <p className="text-xs text-slate-400">Role-scoped workspaces for the complete delivery lifecycle</p>
               </div>
               <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>FLEET UTILIZATION</span>
+                  <span>OPERATIONAL REPORTING</span>
                   <Truck className="w-4 h-4 text-teal-400" />
                 </div>
-                <div className="text-2xl font-bold text-white">86.7%</div>
-                <p className="text-xs text-slate-400">Active vehicle capacity ratio with dynamic VRP stop packing</p>
+                <div className="text-2xl font-bold text-white">7 PDF Reports</div>
+                <p className="text-xs text-slate-400">Stored shipment, route, fleet and delivery data with CSV export</p>
               </div>
               <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-400">
@@ -245,11 +245,11 @@ export default function HomePage() {
               </div>
               <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>POD COMPLIANCE</span>
+                  <span>DELIVERY EVIDENCE</span>
                   <ShieldCheck className="w-4 h-4 text-teal-400" />
                 </div>
-                <div className="text-2xl font-bold text-white">100% Signed</div>
-                <p className="text-xs text-slate-400">Tamper-evident legal certificate PDF generation on delivery</p>
+                <div className="text-2xl font-bold text-white">Signature + Photo</div>
+                <p className="text-xs text-slate-400">Recorded recipient signatures, optional photos and delivery certificates</p>
               </div>
             </div>
           </div>
