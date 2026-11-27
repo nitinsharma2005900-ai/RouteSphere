@@ -5,7 +5,7 @@ const nextConfig = {
   serverExternalPackages: ['express', 'pdfkit', 'pg', 'bwip-js', 'pngjs', 'jpeg-js'],
   outputFileTracingIncludes: { '/api/*': ['./migrations/001_domain.sql'] },
   async rewrites() {
-    return process.env.API_INTERNAL_URL ? [{ source: '/api/:path*', destination: `${process.env.API_INTERNAL_URL}/api/:path*` }] : [];
+    return {beforeFiles: process.env.API_INTERNAL_URL ? [{ source: '/api/:path*', destination: `${process.env.API_INTERNAL_URL}/api/:path*` }] : []};
   }
 };
 

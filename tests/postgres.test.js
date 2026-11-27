@@ -1,5 +1,5 @@
 const {test,before,after}=require('node:test');const assert=require('node:assert/strict');
-const crypto=require('node:crypto');const fs=require('node:fs');
+const crypto=require('node:crypto');const fs=require('node:fs');const {spawnSync}=require('node:child_process');
 require('dotenv').config({path:'.env.production.local',quiet:true});
 const schema=`audit_${crypto.randomBytes(8).toString('hex')}`;
 process.env.DATABASE_SCHEMA=schema;
@@ -15,4 +15,10 @@ test('PostgreSQL enforces tracking uniqueness and positive cargo',async()=>{awai
 test('PostgreSQL foreign keys reject missing vehicles atomically',async()=>{await assert.rejects(db.transaction(()=>{const rows=db.getCollection('shipments');rows[0].assignedVehicleId='absent';db.saveCollection('shipments',rows);}),{code:'23503'});await db.transaction(()=>assert.equal(db.getCollection('shipments')[0].assignedVehicleId,'v1'),true);});
 test('PostgreSQL serializes concurrent updates without losing increments',async()=>{await db.transaction(()=>db.saveCollection('auditLogs',[{id:'counter',count:0}]));await Promise.all(Array.from({length:8},()=>db.transaction(async()=>{const rows=db.getCollection('auditLogs');const value=rows[0].count;await new Promise(resolve=>setTimeout(resolve,10));rows[0].count=value+1;db.saveCollection('auditLogs',rows);})));await db.transaction(()=>assert.equal(db.getCollection('auditLogs')[0].count,8),true);});
 test('PostgreSQL GPS constraints reject impossible coordinates',async()=>{await assert.rejects(db.transaction(()=>db.saveCollection('gpsEvents',[{event_id:'bad-gps',vehicle_id:'v1',latitude:100,longitude:0,timestamp:new Date().toISOString()}])),{code:'23514'});});
-test('PostgreSQL backup checksum is verified and restore rejects nonempty target',async()=>{const {backup,restore}=require('../scripts/backup');const file=`test-results/postgres-backup-${process.pid}.json`;await backup(file);const payload=JSON.parse(fs.readFileSync(file));assert.equal(payload.sha256,crypto.createHash('sha256').update(JSON.stringify(payload.data)).digest('hex'));await assert.rejects(restore(file),/empty target/);fs.unlinkSync(file);});
+test('PostgreSQL backup checksum is verified and restore rejects nonempty target',async()=>{const {backup,restore}=require('../scripts/backup');const file=`test-results/postgres-backup-${process.pid}.json`;await backup(file);const payload=JSON.parse(fs.readFileSync(file));assert.equal(payload.sha256,crypto.createHash('sha256').update(JSON.stringify(payload.data)).digest('hex'));await assert.rejects(restore(file),/empty target/);
+ const target=schema+'_restore';await bootstrap.query(`CREATE SCHEMA ${target}`);
+ try {
+  const child=spawnSync(process.execPath,['-e',`const d=require('./server/db');require('./scripts/backup').restore(process.argv[1]).then(()=>d.pool.end()).catch(e=>{console.error(e.code||e.message);process.exitCode=1;d.pool.end()})`,file],{env:{...process.env,DATABASE_SCHEMA:target},encoding:'utf8'});
+  assert.equal(child.status,0,child.stderr);
+  const restored=await bootstrap.query(`SELECT count(*)::int AS count FROM ${target}.rs_shipments`);assert.equal(restored.rows[0].count,1);
+ }finally{await bootstrap.query(`DROP SCHEMA ${target} CASCADE`);fs.unlinkSync(file);}});

@@ -162,10 +162,17 @@ async function gpsIngest(req,res) {
   const vehicle = db.getCollection('vehicles').find(v => v.id === (b.vehicle_id || b.vehicleId) || v.vehicleNumber === (b.vehicle_id || b.vehicleId));
   if (!vehicle) return res.status(404).json({error:'Vehicle not found'});
   if (!accessibleVehicles(req.user).includes(vehicle.id)) return res.status(403).json({error:'Vehicle access denied'});
+  const shipmentId=b.shipment_id||b.shipmentId;
+  if(shipmentId){
+    const shipment=db.getCollection('shipments').find(s=>s.id===shipmentId);
+    if(!shipment)return res.status(404).json({error:'Shipment not found'});
+    if(!canAccessShipment(req.user,shipment))return res.status(403).json({error:'Shipment access denied'});
+    if(shipment.assignedVehicleId!==vehicle.id)return res.status(409).json({error:'GPS shipment does not belong to this vehicle'});
+  }
   const eventId = b.event_id || b.eventId;
   const time = new Date(b.timestamp).getTime();
   const speed = b.speed_kmh ?? b.speedKmh ?? 0;
-  if (typeof eventId !== 'string' || !eventId.trim() || eventId.length > 150 || ![b.latitude,b.longitude,speed].every(Number.isFinite) || Math.abs(b.latitude)>90 || Math.abs(b.longitude)>180 || speed<0 || speed>250 || !Number.isFinite(time) || time>Date.now()+300000) return res.status(422).json({error:'Invalid GPS event, coordinates, speed or timestamp'});
+  if (typeof eventId !== 'string' || !eventId.trim() || eventId.length > 150 || ![b.latitude,b.longitude,speed,b.heading??0].every(Number.isFinite) || (b.heading??0)<0 || (b.heading??0)>360 || Math.abs(b.latitude)>90 || Math.abs(b.longitude)>180 || speed<0 || speed>250 || typeof b.timestamp!=='string' || !/T.*(Z|[+-]\d{2}:\d{2})$/.test(b.timestamp) || !Number.isFinite(time) || time>Date.now()+300000) return res.status(422).json({error:'Invalid GPS event, coordinates, speed or timestamp'});
   const events = db.getCollection('gpsEvents');
   const existing = events.find(e => e.event_id === eventId);
   if (existing) {
@@ -175,7 +182,7 @@ async function gpsIngest(req,res) {
   const previous = events.filter(e => e.vehicle_id===vehicle.id && !e.anomaly && !e.outOfOrder).sort((a,b) => new Date(b.timestamp)-new Date(a.timestamp))[0];
   const outOfOrder = !!previous && time<=new Date(previous.timestamp).getTime();
   const anomaly = !!previous && !outOfOrder && distance(previous.latitude,previous.longitude,b.latitude,b.longitude)/((time-new Date(previous.timestamp).getTime())/3600000)>220;
-  const event = {event_id:eventId,vehicle_id:vehicle.id,shipment_id:b.shipment_id || b.shipmentId,latitude:b.latitude,longitude:b.longitude,speed_kmh:speed,heading:b.heading || 0,timestamp:new Date(time).toISOString(),receivedAt:now(),outOfOrder,anomaly};
+  const event = {event_id:eventId,vehicle_id:vehicle.id,shipment_id:shipmentId,recordedByUserId:req.user.id,latitude:b.latitude,longitude:b.longitude,speed_kmh:speed,heading:b.heading || 0,timestamp:new Date(time).toISOString(),receivedAt:now(),outOfOrder,anomaly};
   events.push(event); db.saveCollection('gpsEvents',events);
   if (!outOfOrder && !anomaly) {
     const vehicles = db.getCollection('vehicles'); vehicle.currentLat=b.latitude; vehicle.currentLng=b.longitude; vehicle.lastGpsAt=event.timestamp; db.saveCollection('vehicles',vehicles);

@@ -79,6 +79,12 @@ function routes(app) {
     const records=db.getCollection('maintenanceRecords');const record=records.find(r=>r.id===req.params.id);
     if(!record)return res.status(404).json({error:'Work order not found'});
     if(!['SCHEDULED','IN_PROGRESS','COMPLETED','CANCELLED'].includes(req.body.status))return res.status(422).json({error:'Invalid work order status'});
+    const vehicles=db.getCollection('vehicles');const vehicle=vehicles.find(v=>v.id===record.vehicleId);
+    if(req.body.status==='IN_PROGRESS'){
+      if(db.getCollection('shipments').some(s=>s.assignedVehicleId===record.vehicleId&&!['DELIVERED','CANCELLED'].includes(s.status)))return res.status(409).json({error:'Reassign active shipments before starting maintenance'});
+      if(vehicle)vehicle.status='MAINTENANCE';
+    } else if(record.status==='IN_PROGRESS'&&vehicle&&!records.some(r=>r.id!==record.id&&r.vehicleId===vehicle.id&&r.status==='IN_PROGRESS'))vehicle.status='AVAILABLE';
+    db.saveCollection('vehicles',vehicles);
     record.status=req.body.status;record.updatedAt=now();db.saveCollection('maintenanceRecords',records);res.json(record);
   });
   app.get('/api/files/:id',async(req,res)=>{

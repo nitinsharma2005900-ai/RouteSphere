@@ -20,6 +20,9 @@ app.use(express.json({ limit: '3mb', verify: (req,res,buffer) => { req.rawBody =
 app.use((req, res, next) => {
   req.id = `req-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
   res.setHeader('X-Request-Id', req.id);
+  res.setHeader('Cache-Control','private, no-store');
+  const startedAt=Date.now();
+  res.on('finish',()=>{if(process.env.NODE_ENV==='production')console.log(JSON.stringify({event:'request_completed',requestId:req.id,method:req.method,route:req.route?.path||'unmatched',status:res.statusCode,durationMs:Date.now()-startedAt}));});
   next();
 });
 
@@ -413,7 +416,7 @@ app.patch('/api/notifications/:id/read', authenticate, (req, res) => {
 app.post('/api/gps/ingest', authenticate, gpsIngest);
 app.get('/api/gps/events', authenticate, (req,res) => {
  const vehicles = require('./domain').accessibleVehicles(req.user);
- res.json(db.getCollection('gpsEvents').filter(e => vehicles.includes(e.vehicle_id)).slice(-100));
+ res.json(db.getCollection('gpsEvents').filter(e => vehicles.includes(e.vehicle_id) && (req.user.role!=='DRIVER' || e.recordedByUserId===req.user.id || require('./domain').canAccessShipment(req.user,db.getCollection('shipments').find(s=>s.id===e.shipment_id)))).slice(-100));
 });
 app.post('/api/routes/optimize', authenticate, requireRole('ADMIN','DISPATCHER'), optimizer);
 
@@ -556,9 +559,12 @@ app.use((error, req, res, next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  const server=app.listen(PORT, () => {
     console.log(`🚀 RouteSphere Core Express API running on port ${PORT}`);
   });
+  let stopping=false;
+  const shutdown=()=>{if(stopping)return;stopping=true;server.close(async()=>{await require('./cache').close();if(db.pool)await db.pool.end();});};
+  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
 }
 
 module.exports = app;
