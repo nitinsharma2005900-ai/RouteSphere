@@ -1,0 +1,145 @@
+{
+  "info": {
+    "name": "RouteSphere Logistics Control Tower API Collection",
+    "description": "Complete Postman suite for RouteSphere logistics platform across all 5 user roles and 15 assessments.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Auth & Demo Accounts",
+      "item": [
+        {
+          "name": "Get 5 Demo User Accounts",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:5000/api/auth/demo-accounts"
+          }
+        },
+        {
+          "name": "Login as Fleet Admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@routesphere.io\",\n  \"password\": \"RouteSphere@2026\"\n}"
+            },
+            "url": "http://localhost:5000/api/auth/login"
+          }
+        },
+        {
+          "name": "Login as Dispatcher",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"dispatcher@routesphere.io\",\n  \"password\": \"RouteSphere@2026\"\n}"
+            },
+            "url": "http://localhost:5000/api/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Shipments & Tracking",
+      "item": [
+        {
+          "name": "List All Shipments",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "http://localhost:5000/api/shipments"
+          }
+        },
+        {
+          "name": "Create Shipment Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipientName\": \"Genentech Labs\",\n  \"recipientAddress\": \"1 DNA Way, South San Francisco, CA\",\n  \"weightKg\": 65,\n  \"priority\": \"EXPEDITED\"\n}"
+            },
+            "url": "http://localhost:5000/api/shipments"
+          }
+        },
+        {
+          "name": "Public Consignee Tracking",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:5000/api/track/RS-2026-TRK-01"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Dispatch & VRP Optimization",
+      "item": [
+        {
+          "name": "Run Python VRP Optimization",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"depot_latitude\": 37.6547,\n  \"depot_longitude\": -122.4077,\n  \"stops\": [\n    {\"id\": \"ST-01\", \"address\": \"120 Market St, SF\", \"latitude\": 37.7936, \"longitude\": -122.3962, \"demand_weight_kg\": 85},\n    {\"id\": \"ST-02\", \"address\": \"450 Mission St, SF\", \"latitude\": 37.7903, \"longitude\": -122.3995, \"demand_weight_kg\": 120}\n  ]\n}"
+            },
+            "url": "http://localhost:5000/api/routes/optimize"
+          }
+        },
+        {
+          "name": "Assign Vehicle & Driver",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipmentId\": \"SHP-1001\",\n  \"vehicleId\": \"RS-TRK-01\",\n  \"driverId\": \"David Miller\"\n}"
+            },
+            "url": "http://localhost:5000/api/dispatch/assign"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. GPS Telemetry Stream",
+      "item": [
+        {
+          "name": "Ingest GPS Event",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"GPS-TEST-001\",\n  \"vehicle_id\": \"RS-TRK-01\",\n  \"latitude\": 37.7749,\n  \"longitude\": -122.4194,\n  \"speed_kmh\": 42.5,\n  \"timestamp\": \"2026-11-27T12:00:00Z\"\n}"
+            },
+            "url": "http://localhost:5000/api/gps/ingest"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Real PDF & CSV Downloads",
+      "item": [
+        { "name": "Shipment Summary PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/shipment-summary/SHP-1001/pdf" } },
+        { "name": "Official Shipping Label PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/shipping-label/SHP-1001/pdf" } },
+        { "name": "Dispatch Manifest PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/dispatch-manifest/pdf" } },
+        { "name": "Route Optimization Audit PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/route-optimization/pdf" } },
+        { "name": "Proof of Delivery Certificate PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/pod/SHP-1001/pdf" } },
+        { "name": "Fleet Maintenance PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/maintenance/pdf" } },
+        { "name": "Analytics Executive Audit PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/analytics/pdf" } },
+        { "name": "Export Shipments CSV", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/shipments/csv" } }
+      ]
+    }
+  ]
+}

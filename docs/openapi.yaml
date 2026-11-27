@@ -1,0 +1,287 @@
+openapi: 3.0.3
+info:
+  title: RouteSphere Logistics Command API
+  description: Enterprise Fleet, Shipment, Dispatch & Real-Time Delivery Tracking REST & Telemetry Specification.
+  version: 1.0.0
+  contact:
+    name: RouteSphere Engineering Support
+    email: engineering@routesphere.io
+servers:
+  - url: http://localhost:5000
+    description: Core Express API Local Server
+  - url: http://127.0.0.1:8000
+    description: Python FastAPI VRP & GPS Telemetry Microservice
+paths:
+  /api/health:
+    get:
+      summary: Health and Readiness Check
+      responses:
+        '200':
+          description: API is operational
+  /api/auth/login:
+    post:
+      summary: Authenticate user & issue JWT bearer token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Successfully authenticated
+        '401':
+          description: Invalid credentials
+  /api/auth/demo-accounts:
+    get:
+      summary: List 5 pre-configured demo user accounts for immediate evaluation
+      responses:
+        '200':
+          description: Array of demo accounts
+  /api/shipments:
+    get:
+      summary: List all shipments with optional status, query, and role filters
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated shipment collection
+    post:
+      summary: Create new commercial shipment order
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientName:
+                  type: string
+                recipientAddress:
+                  type: string
+                weightKg:
+                  type: number
+                priority:
+                  type: string
+      responses:
+        '201':
+          description: Shipment successfully created
+  /api/track/{trackingNumber}:
+    get:
+      summary: Public Consignee Tracking Endpoint
+      parameters:
+        - name: trackingNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Live tracking status, current coords, and checkpoint history
+        '404':
+          description: Tracking number not found
+  /api/dispatch/assign:
+    post:
+      summary: Assign vehicle and driver with server-side capacity validation
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shipmentId:
+                  type: string
+                vehicleId:
+                  type: string
+                driverId:
+                  type: string
+      responses:
+        '200':
+          description: Assignment confirmed and vehicle status updated
+        '400':
+          description: Capacity violation (Cargo weight exceeds vehicle rating)
+  /api/dispatch/report-delay:
+    post:
+      summary: Report transit delay, update ETA and broadcast notification
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shipmentId:
+                  type: string
+                reason:
+                  type: string
+                delayMinutes:
+                  type: integer
+      responses:
+        '200':
+          description: Delay recorded
+  /api/fleet/vehicles:
+    get:
+      summary: List 15 heavy and electric fleet assets
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Vehicles array
+  /api/fleet/drivers:
+    get:
+      summary: List 20 certified carrier drivers
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Drivers array
+  /api/pod/submit:
+    post:
+      summary: Submit Proof of Delivery (POD) with digital signature & notes
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shipmentId:
+                  type: string
+                recipientName:
+                  type: string
+                notes:
+                  type: string
+                deliveryLat:
+                  type: number
+                deliveryLng:
+                  type: number
+      responses:
+        '201':
+          description: POD recorded and Certificate generated
+  /api/gps/ingest:
+    post:
+      summary: Idempotent GPS event stream ingestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event_id:
+                  type: string
+                vehicle_id:
+                  type: string
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+                speed_kmh:
+                  type: number
+                timestamp:
+                  type: string
+      responses:
+        '200':
+          description: Event ingested or acknowledged as duplicate
+        '422':
+          description: Invalid coordinates bounds
+  /api/routes/optimize:
+    post:
+      summary: Vehicle Routing Problem (VRP) calculation
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                depot_latitude:
+                  type: number
+                depot_longitude:
+                  type: number
+                stops:
+                  type: array
+                  items:
+                    type: object
+      responses:
+        '200':
+          description: Optimized stop sequence, distance savings, and driving duration
+  /api/reports/shipment-summary/{id}/pdf:
+    get:
+      summary: Generate Shipment Summary Manifest PDF
+      responses:
+        '200':
+          description: Binary PDF stream (application/pdf)
+  /api/reports/shipping-label/{id}/pdf:
+    get:
+      summary: Generate Official Shipping Label with 1D/2D Barcode PDF
+      responses:
+        '200':
+          description: Binary PDF stream (application/pdf)
+  /api/reports/dispatch-manifest/pdf:
+    get:
+      summary: Generate Daily Multi-Stop Dispatch Run Manifest PDF
+      responses:
+        '200':
+          description: Binary PDF stream (application/pdf)
+  /api/reports/route-optimization/pdf:
+    get:
+      summary: Generate Python VRP Route Optimization Audit PDF
+      responses:
+        '200':
+          description: Binary PDF stream (application/pdf)
+  /api/reports/pod/{shipmentId}/pdf:
+    get:
+      summary: Generate Legal Certificate of Delivery (POD) PDF
+      responses:
+        '200':
+          description: Binary PDF stream (application/pdf)
+  /api/reports/maintenance/pdf:
+    get:
+      summary: Generate Fleet Asset Maintenance & DOT Compliance PDF
+      responses:
+        '200':
+          description: Binary PDF stream (application/pdf)
+  /api/reports/analytics/pdf:
+    get:
+      summary: Generate Executive Logistics KPI Audit PDF
+      responses:
+        '200':
+          description: Binary PDF stream (application/pdf)
+  /api/reports/shipments/csv:
+    get:
+      summary: Export Filtered Shipments CSV
+      responses:
+        '200':
+          description: CSV file (text/csv)
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

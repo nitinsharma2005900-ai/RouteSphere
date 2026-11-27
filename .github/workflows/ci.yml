@@ -1,0 +1,40 @@
+name: RouteSphere CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  python-test:
+    name: Route Optimization & GPS Event Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          pip install fastapi uvicorn pydantic pytest httpx reportlab
+      - name: Run Pytest Test Suite
+        run: |
+          pytest services/optimizer/test_tracking_optimizer.py -v
+
+  node-test:
+    name: Node.js Backend API & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Node Dependencies
+        run: npm ci
+      - name: Seed Database Check
+        run: node server/seed.js
+      - name: Run Build Check
+        run: npm run build

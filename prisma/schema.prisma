@@ -1,0 +1,396 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  DISPATCHER
+  DRIVER
+  WAREHOUSE_OPERATOR
+  CUSTOMER
+}
+
+enum ShipmentStatus {
+  PENDING
+  CONFIRMED
+  WAREHOUSE_RECEIVED
+  LOADING
+  DISPATCHED
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  DELAYED
+  CANCELLED
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  ASSIGNED
+  IN_TRANSIT
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum DriverStatus {
+  AVAILABLE
+  ASSIGNED
+  ON_DUTY
+  OFF_DUTY
+  SUSPENDED
+}
+
+enum MaintenanceType {
+  ROUTINE_INSPECTION
+  OIL_CHANGE
+  TIRE_ROTATION
+  BRAKE_SERVICE
+  ENGINE_OVERHAUL
+  EMERGENCY_REPAIR
+}
+
+enum NotificationType {
+  SHIPMENT_UPDATE
+  DISPATCH_ASSIGNMENT
+  DELAY_ALERT
+  MAINTENANCE_DUE
+  GPS_ANOMALY
+  DELIVERY_COMPLETED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  role          Role      @default(CUSTOMER)
+  phone         String?
+  avatar        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  driverProfile  Driver?
+  shipmentsCreated Shipment[] @relation("ShipmentCreator")
+  shipmentsReceived Shipment[] @relation("CustomerRecipient")
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Warehouse {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  address     String
+  city        String
+  state       String
+  country     String   @default("US")
+  latitude    Float
+  longitude   Float
+  capacity    Int      @default(5000)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  originShipments      Shipment[] @relation("OriginWarehouse")
+  destinationShipments Shipment[] @relation("DestinationWarehouse")
+  vehiclesStationed    Vehicle[]
+  inventory            WarehouseInventory[]
+}
+
+model Vehicle {
+  id              String         @id @default(uuid())
+  vehicleNumber   String         @unique
+  model           String
+  make            String
+  year            Int
+  vin             String?        @unique
+  capacityWeightKg Float
+  capacityVolumeM3 Float
+  status          VehicleStatus  @default(AVAILABLE)
+  currentLat      Float?
+  currentLng      Float?
+  fuelLevel       Float?         @default(100.0)
+  odometerKm      Float          @default(0.0)
+  stationedWarehouseId String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  stationedWarehouse Warehouse?      @relation(fields: [stationedWarehouseId], references: [id])
+  driverAssignments  VehicleDriverAssignment[]
+  shipmentAssignments Shipment[]
+  maintenanceRecords  MaintenanceRecord[]
+  gpsEvents           GpsEvent[]
+  routes              RoutePlan[]
+
+  @@index([status])
+  @@index([vehicleNumber])
+}
+
+model Driver {
+  id              String       @id @default(uuid())
+  userId          String       @unique
+  licenseNumber   String       @unique
+  licenseExpiry   DateTime
+  status          DriverStatus @default(AVAILABLE)
+  currentLat      Float?
+  currentLng      Float?
+  phone           String
+  safetyScore     Float        @default(98.5)
+  totalDeliveries Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleAssignments VehicleDriverAssignment[]
+  assignedShipments Shipment[]
+  routePlans      RoutePlan[]
+  deliveryProofs  ProofOfDelivery[]
+
+  @@index([status])
+}
+
+model VehicleDriverAssignment {
+  id         String   @id @default(uuid())
+  vehicleId  String
+  driverId   String
+  assignedAt DateTime @default(now())
+  releasedAt DateTime?
+  active     Boolean  @default(true)
+
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id])
+  driver     Driver   @relation(fields: [driverId], references: [id])
+
+  @@index([vehicleId, active])
+  @@index([driverId, active])
+}
+
+model Shipment {
+  id                String          @id @default(uuid())
+  trackingNumber    String          @unique
+  senderName        String
+  senderAddress     String
+  senderLat         Float
+  senderLng         Float
+  recipientName     String
+  recipientAddress  String
+  recipientLat      Float
+  recipientLng      Float
+  recipientPhone    String
+  customerId        String?
+  creatorId         String?
+  originWarehouseId String?
+  destWarehouseId   String?
+  assignedDriverId  String?
+  assignedVehicleId String?
+  routePlanId       String?
+
+  weightKg          Float
+  volumeM3          Float
+  packageCount      Int             @default(1)
+  description       String?
+  status            ShipmentStatus  @default(PENDING)
+  priority          String          @default("STANDARD")
+  deliveryWindowStart DateTime?
+  deliveryWindowEnd   DateTime?
+  estimatedDelivery   DateTime?
+  actualDelivery      DateTime?
+  
+  isDelayed         Boolean         @default(false)
+  delayReason       String?
+  qrCodeUrl         String?
+  labelPdfUrl       String?
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  customer          User?           @relation("CustomerRecipient", fields: [customerId], references: [id])
+  creator           User?           @relation("ShipmentCreator", fields: [creatorId], references: [id])
+  originWarehouse   Warehouse?      @relation("OriginWarehouse", fields: [originWarehouseId], references: [id])
+  destWarehouse     Warehouse?      @relation("DestinationWarehouse", fields: [destWarehouseId], references: [id])
+  assignedDriver    Driver?         @relation(fields: [assignedDriverId], references: [id])
+  assignedVehicle   Vehicle?        @relation(fields: [assignedVehicleId], references: [id])
+  routePlan         RoutePlan?      @relation(fields: [routePlanId], references: [id])
+
+  statusHistory     ShipmentStatusHistory[]
+  gpsEvents         GpsEvent[]
+  proofOfDelivery   ProofOfDelivery?
+  warehouseLogs     WarehouseInventory[]
+
+  @@index([trackingNumber])
+  @@index([status])
+  @@index([assignedDriverId])
+  @@index([assignedVehicleId])
+}
+
+model ShipmentStatusHistory {
+  id          String         @id @default(uuid())
+  shipmentId  String
+  status      ShipmentStatus
+  location    String?
+  notes       String?
+  recordedAt  DateTime       @default(now())
+  recordedBy  String?
+
+  shipment    Shipment       @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId, recordedAt])
+}
+
+model RoutePlan {
+  id             String      @id @default(uuid())
+  code           String      @unique
+  vehicleId      String?
+  driverId       String?
+  totalDistanceKm Float
+  totalDurationMin Float
+  stopsCount     Int         @default(0)
+  status         String      @default("PLANNED") // PLANNED, ACTIVE, COMPLETED, CANCELLED
+  algorithmUsed  String      @default("OR-TOOLS-VRP")
+  rawGeometryJson String?    // Polyline coordinates JSON
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  vehicle        Vehicle?    @relation(fields: [vehicleId], references: [id])
+  driver         Driver?     @relation(fields: [driverId], references: [id])
+  shipments      Shipment[]
+  stops          RouteStop[]
+
+  @@index([status])
+}
+
+model RouteStop {
+  id             String      @id @default(uuid())
+  routePlanId    String
+  sequenceOrder  Int
+  stopType       String      // PICKUP, DROPOFF, WAREHOUSE_CHECKPOINT
+  address        String
+  latitude       Float
+  longitude      Float
+  plannedArrival DateTime?
+  actualArrival  DateTime?
+  status         String      @default("PENDING") // PENDING, ARRIVED, COMPLETED, SKIPPED
+
+  routePlan      RoutePlan   @relation(fields: [routePlanId], references: [id], onDelete: Cascade)
+
+  @@index([routePlanId, sequenceOrder])
+}
+
+model GpsEvent {
+  id             String      @id @default(uuid())
+  eventId        String      @unique // Idempotency key from device/simulator
+  vehicleId      String?
+  shipmentId     String?
+  latitude       Float
+  longitude      Float
+  speedKmh       Float?      @default(0.0)
+  heading        Float?      @default(0.0)
+  altitudeM      Float?      @default(0.0)
+  timestamp      DateTime    // Timestamp recorded on GPS hardware
+  serverReceivedAt DateTime  @default(now())
+  isDeduplicated Boolean     @default(false)
+  isAnomaly      Boolean     @default(false)
+  rawPayload     String?
+
+  vehicle        Vehicle?    @relation(fields: [vehicleId], references: [id])
+  shipment       Shipment?   @relation(fields: [shipmentId], references: [id])
+
+  @@index([vehicleId, timestamp])
+  @@index([shipmentId, timestamp])
+  @@index([eventId])
+}
+
+model ProofOfDelivery {
+  id             String      @id @default(uuid())
+  shipmentId     String      @unique
+  driverId       String?
+  recipientName  String
+  recipientIdType String?
+  recipientIdNumber String?
+  signatureUrl   String      // Data URL or storage link
+  photoProofUrl  String?
+  deliveryLat    Float
+  deliveryLng    Float
+  deliveredAt    DateTime    @default(now())
+  notes          String?
+  certificateUrl String?     // Generated PDF path or URL
+
+  shipment       Shipment    @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  driver         Driver?     @relation(fields: [driverId], references: [id])
+
+  @@index([shipmentId])
+}
+
+model MaintenanceRecord {
+  id             String          @id @default(uuid())
+  vehicleId      String
+  maintenanceType MaintenanceType
+  description    String
+  cost           Float           @default(0.0)
+  scheduledDate  DateTime
+  completedDate  DateTime?
+  status         String          @default("SCHEDULED") // SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED
+  performedBy    String?
+  odometerReading Float?
+  invoiceUrl     String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  vehicle        Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, scheduledDate])
+  @@index([status])
+}
+
+model WarehouseInventory {
+  id             String      @id @default(uuid())
+  warehouseId    String
+  shipmentId     String
+  bayLocation    String?     // e.g. "Bay A-14"
+  action         String      // RECEIVED, STAGED, LOADED, DISPATCHED
+  performedAt    DateTime    @default(now())
+  operatorName   String?
+
+  warehouse      Warehouse   @relation(fields: [warehouseId], references: [id])
+  shipment       Shipment    @relation(fields: [shipmentId], references: [id])
+
+  @@index([warehouseId, shipmentId])
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String
+  type        NotificationType
+  title       String
+  message     String
+  isRead      Boolean          @default(false)
+  metadataJson String?
+  createdAt   DateTime         @default(now())
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  userId      String?
+  action      String
+  entity      String
+  entityId    String?
+  detailsJson String?
+  ipAddress   String?
+  createdAt   DateTime    @default(now())
+
+  user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

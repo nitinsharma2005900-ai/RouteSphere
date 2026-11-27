@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: routesphere-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: routesphere
+      POSTGRES_PASSWORD: routesphere_secret
+      POSTGRES_DB: routesphere_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U routesphere -d routesphere_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: routesphere-redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: routesphere-express-api
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - DATABASE_URL=postgresql://routesphere:routesphere_secret@db:5432/routesphere_db?schema=public
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=routesphere-super-secure-production-jwt-token-secret-key-32chars
+    depends_on:
+      db:
+        condition: service_healthy
+
+  optimizer:
+    build:
+      context: .
+      dockerfile: Dockerfile.optimizer
+    container_name: routesphere-python-optimizer
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: routesphere-nextjs-ui
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000/api
+      - NEXT_PUBLIC_TRACKING_URL=http://localhost:8000
+
+volumes:
+  pgdata:
