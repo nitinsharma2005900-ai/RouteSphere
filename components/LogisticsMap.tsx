@@ -27,7 +27,7 @@ interface LogisticsMapProps {
   vehicles?: Vehicle[];
   warehouses?: Warehouse[];
   selectedShipment?: any;
-  driverCoords?: { lat: number; lng: number };
+  driverCoords?: { lat: number; lng: number } | null;
   zoomLevel?: number;
   center?: [number, number];
   height?: string;
@@ -47,6 +47,7 @@ export default function LogisticsMap({
   const markersLayerRef = useRef<any>(null);
   const routeLayerRef = useRef<any>(null);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [mapReady,setMapReady]=useState(false);
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
@@ -66,13 +67,14 @@ export default function LogisticsMap({
             center: center,
             zoom: zoomLevel,
             zoomControl: false,
-            attributionControl: false
+            attributionControl: true
           });
 
           // High-performance OpenStreetMap standard tiles (crisp, zero watermark)
           L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             subdomains: 'abc',
+            attribution: '&copy; OpenStreetMap contributors',
           }).addTo(map);
 
           L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -80,6 +82,7 @@ export default function LogisticsMap({
           markersLayerRef.current = L.layerGroup().addTo(map);
           routeLayerRef.current = L.layerGroup().addTo(map);
           mapInstanceRef.current = map;
+          setMapReady(true);
         }
 
         renderMarkers(L);
@@ -104,8 +107,9 @@ export default function LogisticsMap({
     import('leaflet').then((module) => {
       renderMarkers(module.default);
     });
-  }, [vehicles, warehouses, selectedShipment, driverCoords, filterStatus]);
+  }, [vehicles, warehouses, selectedShipment, driverCoords, filterStatus,mapReady]);
 
+  const escapeHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]||character));
   const renderMarkers = (L: any) => {
     if (!mapInstanceRef.current || !markersLayerRef.current || !routeLayerRef.current) return;
 
@@ -119,7 +123,7 @@ export default function LogisticsMap({
         html: `
           <div style="background-color: #064e3b; border: 2px solid #10b981; color: white; border-radius: 8px; padding: 4px 7px; font-size: 10px; font-weight: bold; box-shadow: 0 4px 12px rgba(6, 78, 59, 0.5); display: flex; align-items: center; gap: 4px; white-space: nowrap;">
             <span style="display: inline-block; width: 6px; height: 6px; background-color: #34d399; border-radius: 50%;"></span>
-            ${wh.code}
+            ${escapeHtml(wh.code)}
           </div>
         `,
         iconSize: [60, 24],
@@ -129,8 +133,8 @@ export default function LogisticsMap({
       L.marker([wh.latitude, wh.longitude], { icon: whIcon })
         .bindPopup(`
           <div style="font-family: sans-serif; font-size: 12px; color: #0f172a; padding: 4px;">
-            <strong style="color: #064e3b; font-size: 13px;">${wh.name}</strong><br/>
-            <span>Depot Code: ${wh.code}</span><br/>
+            <strong style="color: #064e3b; font-size: 13px;">${escapeHtml(wh.name)}</strong><br/>
+            <span>Depot Code: ${escapeHtml(wh.code)}</span><br/>
             <span>Capacity: ${wh.capacity || 10000} TEU</span>
           </div>
         `)
@@ -203,7 +207,7 @@ export default function LogisticsMap({
       });
 
       L.marker([selectedShipment.recipientLat, selectedShipment.recipientLng], { icon: destIcon })
-        .bindPopup(`<strong>Consignee:</strong> ${selectedShipment.recipientName}<br/>${selectedShipment.recipientAddress}`)
+        .bindPopup(`<strong>Consignee:</strong> ${escapeHtml(selectedShipment.recipientName)}<br/>${escapeHtml(selectedShipment.recipientAddress)}`)
         .addTo(markersLayerRef.current);
 
       const originLat = selectedShipment.senderLat || 37.6547;
@@ -263,7 +267,7 @@ export default function LogisticsMap({
           <span>{vehicles.length} Assets Tracked</span>
         </span>
         <span className="text-slate-500">•</span>
-        <span className="text-slate-300 font-medium">5 Regional Depots</span>
+        <span className="text-slate-300 font-medium">{warehouses.length} Regional Depots</span>
         <button
           type="button"
           onClick={handleResetCenter}

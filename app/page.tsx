@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -19,42 +20,15 @@ export default function HomePage() {
     if (!trackingInput.trim()) return;
     setLoadingTrack(true);
     try {
-      const res = await fetch(`http://localhost:5010/api/track/${encodeURIComponent(trackingInput.trim())}`);
+      const res = await fetch(`/api/track/${encodeURIComponent(trackingInput.trim())}`);
       if (res.ok) {
         const data = await res.json();
         setTrackingResult(data);
       } else {
-        // Fallback realistic demo response if local server isn't hit
-        setTrackingResult({
-          trackingNumber: trackingInput.trim().toUpperCase(),
-          status: 'IN_TRANSIT',
-          originAddress: '100 Industrial Pkwy, South San Francisco, CA',
-          destinationAddress: '550 Market Street, San Francisco, CA',
-          weightKg: 145,
-          packageCount: 3,
-          isDelayed: false,
-          history: [
-            { recordedAt: new Date(Date.now() - 3600000 * 2).toISOString(), status: 'PICKED_UP', notes: 'Departed SFO Sorting Facility' },
-            { recordedAt: new Date(Date.now() - 3600000).toISOString(), status: 'IN_TRANSIT', notes: 'Vehicle RS-TRK-03 en route along Hwy 101' },
-            { recordedAt: new Date().toISOString(), status: 'OUT_FOR_DELIVERY', notes: 'Driver David Miller assigned for final-mile delivery' }
-          ]
-        });
+        setTrackingResult(null);
       }
     } catch (err) {
-      setTrackingResult({
-        trackingNumber: trackingInput.trim().toUpperCase(),
-        status: 'IN_TRANSIT',
-        originAddress: '100 Industrial Pkwy, South San Francisco, CA',
-        destinationAddress: '550 Market Street, San Francisco, CA',
-        weightKg: 145,
-        packageCount: 3,
-        isDelayed: false,
-        history: [
-          { recordedAt: new Date(Date.now() - 3600000 * 2).toISOString(), status: 'PICKED_UP', notes: 'Departed SFO Sorting Facility' },
-          { recordedAt: new Date(Date.now() - 3600000).toISOString(), status: 'IN_TRANSIT', notes: 'Vehicle RS-TRK-03 en route along Hwy 101' },
-          { recordedAt: new Date().toISOString(), status: 'OUT_FOR_DELIVERY', notes: 'Driver David Miller assigned for final-mile delivery' }
-        ]
-      });
+      setTrackingResult(null);
     } finally {
       setLoadingTrack(false);
     }
@@ -71,7 +45,7 @@ export default function HomePage() {
             </div>
             <div>
               <span className="text-xl font-bold tracking-tight text-white">Route<span className="text-emerald-400">Sphere</span></span>
-              <span className="text-[10px] ml-2 px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">Enterprise v2.6</span>
+              <span className="hidden xl:inline text-[10px] ml-2 px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">Logistics platform</span>
             </div>
           </div>
 
@@ -91,7 +65,7 @@ export default function HomePage() {
             </Link>
             <Link
               href="/dashboard/admin"
-              className="px-4 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg shadow-lg shadow-emerald-900/40 transition-all flex items-center space-x-2"
+              className="hidden lg:flex px-4 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg shadow-lg shadow-emerald-900/40 transition-all items-center space-x-2"
             >
               <span>Launch Control Tower</span>
               <ArrowRight className="w-4 h-4" />
@@ -120,7 +94,7 @@ export default function HomePage() {
           <div className="mt-10 max-w-xl mx-auto" id="tracking">
             <form onSubmit={handleTrackSubmit} className="relative flex items-center">
               <Search className="w-5 h-5 text-slate-400 absolute left-4 pointer-events-none" />
-              <input
+              <input aria-label="Enter Tracking Number (e.g., RS-2026-TRK-07)"
                 type="text"
                 placeholder="Enter Tracking Number (e.g., RS-2026-TRK-07)"
                 value={trackingInput}

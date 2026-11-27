@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -20,7 +21,7 @@ export default function WarehouseDashboard() {
     setLoading(true);
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/shipments', {
+      const res = await fetch('/api/shipments', {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -28,7 +29,7 @@ export default function WarehouseDashboard() {
         setShipments(data.shipments || []);
       }
     } catch (e) {
-      console.log('Local fallback');
+      console.error('Unable to load data');
     } finally {
       setLoading(false);
     }
@@ -42,34 +43,19 @@ export default function WarehouseDashboard() {
     e.preventDefault();
     if (!barcodeInput.trim()) return;
 
-    const code = barcodeInput.trim().toUpperCase();
-    const found = shipments.find(s => s.trackingNumber.toUpperCase() === code);
-    if (found) {
-      try {
-        const token = localStorage.getItem('routesphere_token') || '';
-        await fetch(`http://localhost:5010/api/shipments/${found.id}/status`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            status: 'WAREHOUSE_RECEIVED',
-            notes: `Package verified and scanned into ${bayLocation}`
-          })
-        });
-        setActionMessage(`Verified & Staged: ${found.trackingNumber} into ${bayLocation}`);
-        loadShipments();
-      } catch (e) {
-        setActionMessage(`Staged ${found.trackingNumber} into ${bayLocation}`);
-      }
-    } else {
-      setActionMessage(`Shipment code ${barcodeInput} not recognized in manifest.`);
-    }
-    setBarcodeInput('');
+    const code=barcodeInput.trim().toUpperCase();
+    try {
+      const response=await fetch('/api/warehouse/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({barcode:code,bayCode:bayLocation,scanType:'INTAKE'})});
+      const {shipment}=await response.json();
+      setActionMessage(`Verified & Staged: ${shipment.trackingNumber} into ${bayLocation}`);
+      setBarcodeInput('');await loadShipments();
+    } catch(error) {setActionMessage(error instanceof Error?error.message:'Scan failed. Please retry.');}
   };
 
   const handleTransitionStatus = async (shipmentId: string, status: string, notes: string) => {
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      await fetch(`http://localhost:5010/api/shipments/${shipmentId}/status`, {
+      await fetch(`/api/shipments/${shipmentId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status, notes })
@@ -77,13 +63,13 @@ export default function WarehouseDashboard() {
       setActionMessage(`Shipment ${shipmentId} updated to ${status}`);
       loadShipments();
     } catch (e) {
-      setActionMessage(`Updated ${shipmentId} to ${status}`);
+      setActionMessage('Status update failed. Please retry.');
     }
   };
 
   const downloadShippingLabel = (id: string, trackingNumber: string) => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/shipping-label/${id}/pdf?token=${token}`, '_blank');
+    downloadReport(`/api/reports/shipping-label/${id}/pdf?token=${token}`);
   };
 
   const filtered = shipments.filter(s =>
@@ -133,14 +119,14 @@ export default function WarehouseDashboard() {
           </p>
 
           <form onSubmit={handleScanBarcode} className="flex flex-col sm:flex-row items-center gap-3">
-            <input
+            <input aria-label="Scan Barcode (e.g. RS-2026-TRK-01)"
               type="text"
               placeholder="Scan Barcode (e.g. RS-2026-TRK-01)"
               value={barcodeInput}
               onChange={(e) => setBarcodeInput(e.target.value)}
               className="flex-1 p-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs focus:border-emerald-500 focus:outline-none"
             />
-            <select
+            <select aria-label="Select option"
               value={bayLocation}
               onChange={(e) => setBayLocation(e.target.value)}
               className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs focus:border-emerald-500"
@@ -190,7 +176,7 @@ export default function WarehouseDashboard() {
             </h3>
             <div className="relative w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
+              <input aria-label="Search inventory..."
                 type="text"
                 placeholder="Search inventory..."
                 value={searchQuery}

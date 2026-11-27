@@ -35,6 +35,7 @@ function restoreDatabase(backupFile) {
 
   const dataStr = JSON.stringify(parsed.data, null, 2);
   const verifyHash = crypto.createHash('sha256').update(dataStr).digest('hex');
+  if (verifyHash !== parsed.metadata.sha256) throw new Error('Backup checksum mismatch');
 
   const dbPath = path.join(__dirname, '..', 'server', 'db-store.json');
   fs.writeFileSync(dbPath, dataStr, 'utf8');

@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -16,13 +17,6 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModal
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        if (isOpen) onClose();
-        else {
-          // Open triggered by parent if wired, or toggle
-        }
-      }
       if (e.key === 'Escape' && isOpen) {
         onClose();
       }
@@ -34,7 +28,7 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModal
   useEffect(() => {
     if (isOpen) {
       const token = localStorage.getItem('routesphere_token') || '';
-      fetch('http://localhost:5010/api/shipments', {
+      fetch('/api/shipments', {
         headers: { Authorization: `Bearer ${token}` }
       })
         .then(res => res.json())
@@ -69,6 +63,7 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModal
           <input
             type="text"
             autoFocus
+            aria-label="Search shipments"
             placeholder="Type tracking number, recipient, address, or jump to workspace..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}

@@ -1,21 +1,14 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Navigation, Lock, Mail, ArrowRight, Shield, CheckCircle } from 'lucide-react';
 
-const DEMO_USERS = [
-  { role: 'ADMIN', name: 'Elena Rostova (Fleet Admin)', email: 'admin@routesphere.io', desc: 'Full control tower, fleet analytics, maintenance' },
-  { role: 'DISPATCHER', name: 'Marcus Vance (Dispatcher)', email: 'dispatcher@routesphere.io', desc: 'VRP route optimization, live vehicle dispatch' },
-  { role: 'DRIVER', name: 'David Miller (Driver)', email: 'driver@routesphere.io', desc: 'Driver cockpit, active stops, GPS broadcasting, POD' },
-  { role: 'WAREHOUSE', name: 'Sarah Chen (Warehouse Op)', email: 'warehouse@routesphere.io', desc: 'Cross-docking, package loading & bay verification' },
-  { role: 'CUSTOMER', name: 'Apex Global Logistics (Customer)', email: 'customer@routesphere.io', desc: 'Customer tracking portal, PDF POD certificates' },
-];
-
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('admin@routesphere.io');
-  const [password, setPassword] = useState('RouteSphere@2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -25,7 +18,7 @@ export default function LoginPage() {
     setError('');
 
     try {
-      const res = await fetch('http://localhost:5010/api/auth/login', {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -48,25 +41,12 @@ export default function LoginPage() {
         setError(err.error || 'Invalid authentication credentials');
       }
     } catch (err) {
-      // In standalone client demo mode if express isn't reachable yet
-      const selected = DEMO_USERS.find(u => u.email === email) || DEMO_USERS[0];
-      localStorage.setItem('routesphere_token', 'demo-jwt-token-routesphere-2026');
-      localStorage.setItem('routesphere_user', JSON.stringify({
-        id: 'DEMO-USER-01',
-        name: selected.name,
-        email: selected.email,
-        role: selected.role
-      }));
-      router.push(`/dashboard/${selected.role.toLowerCase() === 'warehouse' ? 'warehouse' : selected.role.toLowerCase()}`);
+      setError(err instanceof Error ? err.message : 'Sign in service unavailable');
     } finally {
       setLoading(false);
     }
   };
 
-  const selectDemoUser = (user: typeof DEMO_USERS[0]) => {
-    setEmail(user.email);
-    setPassword('RouteSphere@2026');
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 px-6 lg:px-8 relative">
@@ -83,7 +63,7 @@ export default function LoginPage() {
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10">
         <div className="bg-slate-900/90 border border-slate-800 py-8 px-6 shadow-2xl rounded-2xl sm:px-10">
           {error && (
-            <div className="mb-4 p-3 bg-red-950/80 border border-red-800 text-red-300 text-xs rounded-xl">
+            <div role="alert" className="mb-4 p-3 bg-red-950/80 border border-red-800 text-red-300 text-xs rounded-xl">
               {error}
             </div>
           )}
@@ -93,7 +73,7 @@ export default function LoginPage() {
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Email Address</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                <input
+                <input aria-label="Email Address"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -107,7 +87,7 @@ export default function LoginPage() {
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Password</label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                <input
+                <input aria-label="Password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -127,32 +107,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Demo Role Auto-Selector */}
-          <div className="mt-8 pt-6 border-t border-slate-800">
-            <span className="text-xs font-semibold text-slate-400 block mb-3 uppercase tracking-wider text-center">
-              Instant Demo Access (5 Roles)
-            </span>
-            <div className="space-y-2">
-              {DEMO_USERS.map((user) => (
-                <button
-                  key={user.role}
-                  type="button"
-                  onClick={() => selectDemoUser(user)}
-                  className={`w-full text-left p-2.5 rounded-xl border text-xs transition-all flex items-center justify-between ${
-                    email === user.email
-                      ? 'border-emerald-500 bg-emerald-950/40 text-emerald-300'
-                      : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                  }`}
-                >
-                  <div>
-                    <p className="font-semibold">{user.name}</p>
-                    <p className="text-[10px] text-slate-500">{user.desc}</p>
-                  </div>
-                  {email === user.email && <CheckCircle className="w-4 h-4 text-emerald-400 flex-shrink-0 ml-2" />}
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="mt-6 text-xs text-slate-400 text-center">Use the private account credentials provided by your administrator.</p>
         </div>
       </div>
     </div>
