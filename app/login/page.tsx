@@ -1,7 +1,7 @@
 'use client';
 import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Navigation, Lock, Mail, ArrowRight, Shield, CheckCircle } from 'lucide-react';
 
@@ -11,6 +11,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,7 +101,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={!ready || loading}
               className="w-full mt-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-medium text-sm transition-all shadow-lg shadow-emerald-950/40 flex items-center justify-center space-x-2"
             >
               <span>{loading ? 'Authenticating...' : 'Sign In to Workspace'}</span>
