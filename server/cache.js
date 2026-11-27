@@ -13,4 +13,5 @@ async function getOrSet(key,load){
   try{if(store){if(process.env.UPSTASH_REDIS_REST_URL)await store.set(key,value,{ex:5});else await store.set(key,JSON.stringify(value),{EX:5});}}catch{/* A cache outage must not lose committed business data. */}
   return value;
 }
-module.exports={getOrSet};
+async function close(){if(client?.isOpen)await client.quit();client=null;}
+module.exports={getOrSet,close};

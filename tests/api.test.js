@@ -17,7 +17,7 @@ before(async()=>{
  await db.transaction(()=>{const data=db.read();vehicle=data.vehicles.find(v=>v.status==='AVAILABLE'&&!data.shipments.some(s=>s.assignedVehicleId===v.id&&!['DELIVERED','CANCELLED'].includes(s.status)));driver=data.drivers.find(d=>d.userId==='USR-DRIVER-01');data.shipments.forEach(s=>{if(s.assignedDriverId===driver.id){s.status='CANCELLED';}});driver.status='AVAILABLE';driver.activeVehicleId=null;db.write(data);});
  signature='data:image/png;base64,'+(await require('bwip-js').toBuffer({bcid:'qrcode',text:'synthetic test signature',scale:1})).toString('base64');
 });
-after(async()=>{if(db.pool)await db.pool.end();else if(fs.existsSync(process.env.LOCAL_DB_FILE))fs.unlinkSync(process.env.LOCAL_DB_FILE);});
+after(async()=>{await require('../server/cache').close();if(db.pool)await db.pool.end();else if(fs.existsSync(process.env.LOCAL_DB_FILE))fs.unlinkSync(process.env.LOCAL_DB_FILE);});
 test('health and versioned API respond',async()=>{assert.equal((await send('get','/health')).status,200);assert.equal((await send('get','/v1/health')).status,200);});
 test('unknown user and wrong password return safe 401',async()=>{for(const email of ['missing@example.test','admin@routesphere.io'])assert.equal((await send('post','/auth/login',null,{email,password:'Admin@123'})).status,401);});
 test('public demo endpoint exposes no privileged credentials',async()=>{const r=await send('get','/auth/demo-accounts');assert.deepEqual(r.body,[]);});

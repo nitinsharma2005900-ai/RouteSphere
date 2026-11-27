@@ -1,287 +1,1906 @@
 openapi: 3.0.3
 info:
-  title: RouteSphere Logistics Command API
-  description: Enterprise Fleet, Shipment, Dispatch & Real-Time Delivery Tracking REST & Telemetry Specification.
-  version: 1.0.0
-  contact:
-    name: RouteSphere Engineering Support
-    email: engineering@routesphere.io
+  title: RouteSphere primary Express API
+  version: 1.1.0
+  description: Cookie or Bearer session authentication; customers own shipments and
+    drivers require assignments. Public tracking is redacted. GPS event IDs deduplicate
+    identical payloads; old/anomalous events remain historical. Status DELIVERED requires
+    signed POD. /api/v1 aliases /api. Source-generated endpoint inventory; operation
+    schemas describe the main workflows. FastAPI is a separate service secured by
+    X-Service-Token.
 servers:
-  - url: http://localhost:5000
-    description: Core Express API Local Server
-  - url: http://127.0.0.1:8000
-    description: Python FastAPI VRP & GPS Telemetry Microservice
+- url: https://routesphere.vercel.app
+- url: http://localhost:5010
 paths:
   /api/health:
     get:
-      summary: Health and Readiness Check
+      summary: GET /api/health
+      operationId: get_api_health
+      security: []
       responses:
         '200':
-          description: API is operational
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
   /api/auth/login:
     post:
-      summary: Authenticate user & issue JWT bearer token
+      summary: POST /api/auth/login
+      operationId: post_api_auth_login
+      security: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                email:
-                  type: string
-                password:
-                  type: string
+              $ref: '#/components/schemas/Login'
+  /api/auth/me:
+    get:
+      summary: GET /api/auth/me
+      operationId: get_api_auth_me
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Successfully authenticated
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
         '401':
-          description: Invalid credentials
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
   /api/auth/demo-accounts:
     get:
-      summary: List 5 pre-configured demo user accounts for immediate evaluation
+      summary: GET /api/auth/demo-accounts
+      operationId: get_api_auth_demo_accounts
+      security: []
       responses:
         '200':
-          description: Array of demo accounts
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
   /api/shipments:
     get:
-      summary: List all shipments with optional status, query, and role filters
+      summary: GET /api/shipments
+      operationId: get_api_shipments
       security:
-        - BearerAuth: []
-      parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-        - name: search
-          in: query
-          schema:
-            type: string
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Paginated shipment collection
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: string
+      - name: offset
+        in: query
+        schema:
+          type: string
     post:
-      summary: Create new commercial shipment order
+      summary: POST /api/shipments
+      operationId: post_api_shipments
       security:
-        - BearerAuth: []
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Shipment'
+  /api/shipments/{id}:
+    get:
+      summary: GET /api/shipments/:id
+      operationId: get_api_shipments__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      summary: PUT /api/shipments/:id
+      operationId: put_api_shipments__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              properties:
-                recipientName:
-                  type: string
-                recipientAddress:
-                  type: string
-                weightKg:
-                  type: number
-                priority:
-                  type: string
+    delete:
+      summary: DELETE /api/shipments/:id
+      operationId: delete_api_shipments__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
-        '201':
-          description: Shipment successfully created
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
   /api/track/{trackingNumber}:
     get:
-      summary: Public Consignee Tracking Endpoint
-      parameters:
-        - name: trackingNumber
-          in: path
-          required: true
-          schema:
-            type: string
+      summary: GET /api/track/:trackingNumber
+      operationId: get_api_track__trackingNumber
+      security: []
       responses:
         '200':
-          description: Live tracking status, current coords, and checkpoint history
-        '404':
-          description: Tracking number not found
-  /api/dispatch/assign:
-    post:
-      summary: Assign vehicle and driver with server-side capacity validation
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                shipmentId:
-                  type: string
-                vehicleId:
-                  type: string
-                driverId:
-                  type: string
-      responses:
-        '200':
-          description: Assignment confirmed and vehicle status updated
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
         '400':
-          description: Capacity violation (Cargo weight exceeds vehicle rating)
-  /api/dispatch/report-delay:
-    post:
-      summary: Report transit delay, update ETA and broadcast notification
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: trackingNumber
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/shipments/{id}/status:
+    patch:
+      summary: PATCH /api/shipments/:id/status
+      operationId: patch_api_shipments__id_status
       security:
-        - BearerAuth: []
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                shipmentId:
-                  type: string
-                reason:
-                  type: string
-                delayMinutes:
-                  type: integer
+              $ref: '#/components/schemas/Status'
+    put:
+      summary: PUT /api/shipments/:id/status
+      operationId: put_api_shipments__id_status
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Delay recorded
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Status'
   /api/fleet/vehicles:
     get:
-      summary: List 15 heavy and electric fleet assets
+      summary: GET /api/fleet/vehicles
+      operationId: get_api_fleet_vehicles
       security:
-        - BearerAuth: []
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Vehicles array
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/fleet/vehicles/{id}/status:
+    patch:
+      summary: PATCH /api/fleet/vehicles/:id/status
+      operationId: patch_api_fleet_vehicles__id_status
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Status'
   /api/fleet/drivers:
     get:
-      summary: List 20 certified carrier drivers
+      summary: GET /api/fleet/drivers
+      operationId: get_api_fleet_drivers
       security:
-        - BearerAuth: []
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Drivers array
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/fleet/drivers/{id}/status:
+    patch:
+      summary: PATCH /api/fleet/drivers/:id/status
+      operationId: patch_api_fleet_drivers__id_status
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Status'
+  /api/dispatch/assign:
+    post:
+      summary: POST /api/dispatch/assign
+      operationId: post_api_dispatch_assign
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Assignment'
+  /api/dispatch/reassign:
+    post:
+      summary: POST /api/dispatch/reassign
+      operationId: post_api_dispatch_reassign
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/dispatch/report-delay:
+    post:
+      summary: POST /api/dispatch/report-delay
+      operationId: post_api_dispatch_report_delay
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/warehouses:
+    get:
+      summary: GET /api/warehouses
+      operationId: get_api_warehouses
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/warehouse/scan:
+    post:
+      summary: POST /api/warehouse/scan
+      operationId: post_api_warehouse_scan
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/maintenance:
+    get:
+      summary: GET /api/maintenance
+      operationId: get_api_maintenance
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+    post:
+      summary: POST /api/maintenance
+      operationId: post_api_maintenance
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
   /api/pod/submit:
     post:
-      summary: Submit Proof of Delivery (POD) with digital signature & notes
+      summary: POST /api/pod/submit
+      operationId: post_api_pod_submit
       security:
-        - BearerAuth: []
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/POD'
+  /api/notifications:
+    get:
+      summary: GET /api/notifications
+      operationId: get_api_notifications
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/notifications/{id}/read:
+    patch:
+      summary: PATCH /api/notifications/:id/read
+      operationId: patch_api_notifications__id_read
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              properties:
-                shipmentId:
-                  type: string
-                recipientName:
-                  type: string
-                notes:
-                  type: string
-                deliveryLat:
-                  type: number
-                deliveryLng:
-                  type: number
-      responses:
-        '201':
-          description: POD recorded and Certificate generated
   /api/gps/ingest:
     post:
-      summary: Idempotent GPS event stream ingestion
+      summary: POST /api/gps/ingest
+      operationId: post_api_gps_ingest
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                event_id:
-                  type: string
-                vehicle_id:
-                  type: string
-                latitude:
-                  type: number
-                longitude:
-                  type: number
-                speed_kmh:
-                  type: number
-                timestamp:
-                  type: string
+              $ref: '#/components/schemas/GPS'
+  /api/gps/events:
+    get:
+      summary: GET /api/gps/events
+      operationId: get_api_gps_events
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Event ingested or acknowledged as duplicate
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
         '422':
-          description: Invalid coordinates bounds
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
   /api/routes/optimize:
     post:
-      summary: Vehicle Routing Problem (VRP) calculation
+      summary: POST /api/routes/optimize
+      operationId: post_api_routes_optimize
       security:
-        - BearerAuth: []
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              properties:
-                depot_latitude:
-                  type: number
-                depot_longitude:
-                  type: number
-                stops:
-                  type: array
-                  items:
-                    type: object
-      responses:
-        '200':
-          description: Optimized stop sequence, distance savings, and driving duration
   /api/reports/shipment-summary/{id}/pdf:
     get:
-      summary: Generate Shipment Summary Manifest PDF
+      summary: GET /api/reports/shipment-summary/:id/pdf
+      operationId: get_api_reports_shipment_summary__id_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Binary PDF stream (application/pdf)
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
   /api/reports/shipping-label/{id}/pdf:
     get:
-      summary: Generate Official Shipping Label with 1D/2D Barcode PDF
+      summary: GET /api/reports/shipping-label/:id/pdf
+      operationId: get_api_reports_shipping_label__id_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Binary PDF stream (application/pdf)
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
   /api/reports/dispatch-manifest/pdf:
     get:
-      summary: Generate Daily Multi-Stop Dispatch Run Manifest PDF
+      summary: GET /api/reports/dispatch-manifest/pdf
+      operationId: get_api_reports_dispatch_manifest_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Binary PDF stream (application/pdf)
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/reports/dispatch-manifest/{id}/pdf:
+    get:
+      summary: GET /api/reports/dispatch-manifest/:id/pdf
+      operationId: get_api_reports_dispatch_manifest__id_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
   /api/reports/route-optimization/pdf:
     get:
-      summary: Generate Python VRP Route Optimization Audit PDF
+      summary: GET /api/reports/route-optimization/pdf
+      operationId: get_api_reports_route_optimization_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Binary PDF stream (application/pdf)
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
   /api/reports/pod/{shipmentId}/pdf:
     get:
-      summary: Generate Legal Certificate of Delivery (POD) PDF
+      summary: GET /api/reports/pod/:shipmentId/pdf
+      operationId: get_api_reports_pod__shipmentId_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Binary PDF stream (application/pdf)
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: shipmentId
+        in: path
+        required: true
+        schema:
+          type: string
   /api/reports/maintenance/pdf:
     get:
-      summary: Generate Fleet Asset Maintenance & DOT Compliance PDF
+      summary: GET /api/reports/maintenance/pdf
+      operationId: get_api_reports_maintenance_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Binary PDF stream (application/pdf)
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
   /api/reports/analytics/pdf:
     get:
-      summary: Generate Executive Logistics KPI Audit PDF
+      summary: GET /api/reports/analytics/pdf
+      operationId: get_api_reports_analytics_pdf
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: Binary PDF stream (application/pdf)
+          description: Successful response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
   /api/reports/shipments/csv:
     get:
-      summary: Export Filtered Shipments CSV
+      summary: GET /api/reports/shipments/csv
+      operationId: get_api_reports_shipments_csv
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
-          description: CSV file (text/csv)
+          description: Successful response
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: string
+      - name: offset
+        in: query
+        schema:
+          type: string
+  /api/analytics/kpis:
+    get:
+      summary: GET /api/analytics/kpis
+      operationId: get_api_analytics_kpis
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/cron/jobs:
+    get:
+      summary: GET /api/cron/jobs
+      operationId: get_api_cron_jobs
+      security:
+      - cronSecret: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/auth/refresh:
+    post:
+      summary: POST /api/auth/refresh
+      operationId: post_api_auth_refresh
+      security: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/auth/logout:
+    post:
+      summary: POST /api/auth/logout
+      operationId: post_api_auth_logout
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/ready:
+    get:
+      summary: GET /api/ready
+      operationId: get_api_ready
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/eta/calculate:
+    post:
+      summary: POST /api/eta/calculate
+      operationId: post_api_eta_calculate
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/routes:
+    get:
+      summary: GET /api/routes
+      operationId: get_api_routes
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/jobs:
+    get:
+      summary: GET /api/jobs
+      operationId: get_api_jobs
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/jobs/process:
+    post:
+      summary: POST /api/jobs/process
+      operationId: post_api_jobs_process
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/jobs/{id}/retry:
+    post:
+      summary: POST /api/jobs/:id/retry
+      operationId: post_api_jobs__id_retry
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/audit:
+    get:
+      summary: GET /api/audit
+      operationId: get_api_audit
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+  /api/maintenance/{id}:
+    patch:
+      summary: PATCH /api/maintenance/:id
+      operationId: patch_api_maintenance__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/files/{id}:
+    get:
+      summary: GET /api/files/:id
+      operationId: get_api_files__id
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/webhooks/events:
+    post:
+      summary: POST /api/webhooks/events
+      operationId: post_api_webhooks_events
+      security:
+      - webhookSignature: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /api/dispatch/detect-delays:
+    post:
+      summary: POST /api/dispatch/detect-delays
+      operationId: post_api_dispatch_detect_delays
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or resource permission denied
+        '404':
+          description: Resource not found
+        '409':
+          description: Assignment, transition or idempotency conflict
+        '422':
+          description: Validation failed
+        '503':
+          description: Dependency unavailable; no fabricated fallback result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
 components:
   securitySchemes:
-    BearerAuth:
+    bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: rs_access
+    webhookSignature:
+      type: apiKey
+      in: header
+      name: X-RouteSphere-Signature
+    cronSecret:
+      type: http
+      scheme: bearer
+  schemas:
+    Login:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    Shipment:
+      type: object
+      required:
+      - recipientName
+      - recipientAddress
+      - weightKg
+      - volumeM3
+      properties:
+        recipientName:
+          type: string
+        recipientAddress:
+          type: string
+        weightKg:
+          type: number
+          exclusiveMinimum: 0
+        volumeM3:
+          type: number
+          exclusiveMinimum: 0
+        recipientLat:
+          type: number
+          minimum: -90
+          maximum: 90
+        recipientLng:
+          type: number
+          minimum: -180
+          maximum: 180
+        priority:
+          type: string
+          enum:
+          - STANDARD
+          - EXPEDITED
+          - HIGH
+          - CRITICAL_MEDICAL
+    Assignment:
+      type: object
+      required:
+      - shipmentId
+      - vehicleId
+      - driverId
+      properties:
+        shipmentId:
+          type: string
+        vehicleId:
+          type: string
+        driverId:
+          type: string
+    GPS:
+      type: object
+      required:
+      - event_id
+      - vehicle_id
+      - latitude
+      - longitude
+      - timestamp
+      properties:
+        event_id:
+          type: string
+        vehicle_id:
+          type: string
+        shipment_id:
+          type: string
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        timestamp:
+          type: string
+          format: date-time
+        speed_kmh:
+          type: number
+          minimum: 0
+          maximum: 250
+    POD:
+      type: object
+      required:
+      - shipmentId
+      - recipientName
+      - signatureBase64
+      - deliveryLat
+      - deliveryLng
+      properties:
+        shipmentId:
+          type: string
+        recipientName:
+          type: string
+        signatureBase64:
+          type: string
+        photoBase64:
+          type: string
+        notes:
+          type: string
+        deliveryLat:
+          type: number
+          minimum: -90
+          maximum: 90
+        deliveryLng:
+          type: number
+          minimum: -180
+          maximum: 180
+    Status:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+        notes:
+          type: string
