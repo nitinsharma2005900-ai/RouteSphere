@@ -1,12 +1,14 @@
 const fs=require('node:fs');const assert=require('node:assert/strict');const crypto=require('node:crypto');
 const base=process.env.LIVE_URL||'https://routesphere.vercel.app';const {SEED_PASSWORD,SERVICE_TOKEN}=require('../artifacts/private/deployment.json');
+const privateAccess=fs.existsSync('artifacts/private/RouteSphere_Access.json')?JSON.parse(fs.readFileSync('artifacts/private/RouteSphere_Access.json')):null;
+const passwordFor=role=>privateAccess?.accounts.find(a=>a.email===`${role}@routesphere.io`)?.password||SEED_PASSWORD;
 const evidence={url:base,startedAt:new Date().toISOString(),checks:[]};const tokens={};
 async function call(method,path,role,body){return fetch(base+'/api'+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(role?{Authorization:`Bearer ${tokens[role]}`}:{})},...(body?{body:JSON.stringify(body)}:{})});}
 async function check(name,fn){const started=Date.now();await fn();evidence.checks.push({name,status:'passed',durationMs:Date.now()-started});console.log(`PASS ${name}`);}
 async function main(){
  fs.mkdirSync('artifacts/live-downloads',{recursive:true});
  await check('HTTPS health and Python deployment',async()=>{assert.equal((await call('GET','/health')).status,200);assert.equal((await fetch('https://routesphere-optimizer.vercel.app/health')).status,200);});
- for(const role of ['admin','dispatcher','driver','warehouse','customer'])await check(`${role} authentication`,async()=>{const r=await call('POST','/auth/login',null,{email:`${role}@routesphere.io`,password:SEED_PASSWORD});assert.equal(r.status,200);tokens[role]=(await r.json()).token;});
+ for(const role of ['admin','dispatcher','driver','warehouse','customer'])await check(`${role} authentication`,async()=>{const r=await call('POST','/auth/login',null,{email:`${role}@routesphere.io`,password:passwordFor(role)});assert.equal(r.status,200);tokens[role]=(await r.json()).token;});
  await check('role and public GPS boundaries',async()=>{assert.equal((await call('GET','/gps/events')).status,401);assert.equal((await call('GET','/analytics/kpis','customer')).status,403);assert.equal((await call('POST','/dispatch/assign','warehouse',{})).status,403);});
  let shipment,vehicle,driver,plan,pod;
  await check('shipment create and fresh-read persistence',async()=>{const r=await call('POST','/shipments','dispatcher',{recipientName:'Live verification synthetic consignee',recipientAddress:'100 Verification Street, SF 94105',weightKg:5,volumeM3:0.1,recipientLat:37.78,recipientLng:-122.4,priority:'STANDARD'});assert.equal(r.status,201);shipment=await r.json();const read=await call('GET',`/shipments/${shipment.id}`,'dispatcher');assert.equal((await read.json()).trackingNumber,shipment.trackingNumber);});

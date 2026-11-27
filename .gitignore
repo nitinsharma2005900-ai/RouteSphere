@@ -30,6 +30,7 @@ artifacts/private/
 .tools/
 playwright-report/
 artifacts-audit.tmp.json
+artifacts/container-state.json
 
 .vercel
 .env*
