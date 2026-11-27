@@ -1,0 +1,21 @@
+{
+  "sourceCommit": "3106b1caa0d151eebeb983af76fc0b1e244e2bbd",
+  "core": {
+    "id": "dpl_Ewgwt61UQjLuy2QwNGUUu4ge5MpS",
+    "url": "https://routesphere.vercel.app",
+    "deploymentUrl": "https://routesphere-bqk8ztayk-nitins-projects-5f4bc702.vercel.app",
+    "state": "READY"
+  },
+  "optimizer": {
+    "id": "dpl_8KmkrCtn5n7bAsBwDpouqK9kNh6c",
+    "url": "https://routesphere-optimizer.vercel.app",
+    "deploymentUrl": "https://routesphere-optimizer-nep8337zo-nitins-projects-5f4bc702.vercel.app",
+    "state": "READY"
+  },
+  "storage": {
+    "database": "Dedicated Neon Free PostgreSQL",
+    "files": "Private Vercel Blob",
+    "redis": "Blocked: integration_terms_acceptance_required"
+  },
+  "gitDeployment": "Both projects connected to private repository; production branch main"
+}

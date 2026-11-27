@@ -1,0 +1,105 @@
+{
+  "url": "https://routesphere.vercel.app",
+  "startedAt": "2026-11-27T20:43:14.966Z",
+  "checks": [
+    {
+      "name": "HTTPS health and Python deployment",
+      "status": "passed",
+      "durationMs": 1417
+    },
+    {
+      "name": "admin authentication",
+      "status": "passed",
+      "durationMs": 645
+    },
+    {
+      "name": "dispatcher authentication",
+      "status": "passed",
+      "durationMs": 957
+    },
+    {
+      "name": "driver authentication",
+      "status": "passed",
+      "durationMs": 632
+    },
+    {
+      "name": "warehouse authentication",
+      "status": "passed",
+      "durationMs": 650
+    },
+    {
+      "name": "customer authentication",
+      "status": "passed",
+      "durationMs": 635
+    },
+    {
+      "name": "role and public GPS boundaries",
+      "status": "passed",
+      "durationMs": 567
+    },
+    {
+      "name": "shipment create and fresh-read persistence",
+      "status": "passed",
+      "durationMs": 392
+    },
+    {
+      "name": "warehouse staging persists selected bay",
+      "status": "passed",
+      "durationMs": 200
+    },
+    {
+      "name": "assignment persistence and idempotent retry",
+      "status": "passed",
+      "durationMs": 1062
+    },
+    {
+      "name": "GPS duplicates and older packets preserve latest position",
+      "status": "passed",
+      "durationMs": 782
+    },
+    {
+      "name": "real FastAPI route and ETA responses persist",
+      "status": "passed",
+      "durationMs": 1532
+    },
+    {
+      "name": "FastAPI fleet and latest-position endpoints use core persistence",
+      "status": "passed",
+      "durationMs": 2177
+    },
+    {
+      "name": "signed POD and private evidence file persist",
+      "status": "passed",
+      "durationMs": 3279
+    },
+    {
+      "name": "all seven live PDF endpoints produce complete PDF files",
+      "status": "passed",
+      "durationMs": 1681
+    },
+    {
+      "name": "filtered live CSV contains only the requested shipment",
+      "status": "passed",
+      "durationMs": 209
+    },
+    {
+      "name": "deployment readiness reports configured dependencies honestly",
+      "status": "passed",
+      "durationMs": 711
+    }
+  ],
+  "dependencies": {
+    "status": "READY",
+    "checks": {
+      "database": "postgresql",
+      "optimizer": "healthy",
+      "redis": "unconfigured",
+      "files": "private-blob"
+    }
+  },
+  "shipmentId": "SHP-132ea1fa-e29e-4337-ad48-7c0780909bfa",
+  "trackingNumber": "RS-9C6F1DB5-6D9",
+  "routeId": "ROUTE-00c205bd-d51e-46e6-8d4a-85620113bf0b",
+  "podId": "POD-15fce50e-ac5d-4a05-9bd8-3d7d4a3b7916",
+  "finishedAt": "2026-11-27T20:43:32.500Z"
+}

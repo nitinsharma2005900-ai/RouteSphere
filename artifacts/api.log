@@ -1,0 +1,241 @@
+TAP version 13
+# ✅ RouteSphere database successfully seeded with:
+#  - 5 User Accounts (5 demo roles)
+#  - 5 Logistics Warehouses
+#  - 15 Fleet Vehicles
+#  - 20 Certified Drivers
+#  - 50 Persistent Shipments
+#  - 3 Vehicle Maintenance Schedules
+#  - 3 Initial Alerts
+# Subtest: health and versioned API respond
+ok 1 - health and versioned API respond
+  ---
+  duration_ms: 2022.2231
+  type: 'test'
+  ...
+# Subtest: unknown user and wrong password return safe 401
+ok 2 - unknown user and wrong password return safe 401
+  ---
+  duration_ms: 366.8054
+  type: 'test'
+  ...
+# Subtest: public demo endpoint exposes no privileged credentials
+ok 3 - public demo endpoint exposes no privileged credentials
+  ---
+  duration_ms: 14.0493
+  type: 'test'
+  ...
+# Subtest: all five roles have authenticated identity and no password hashes
+ok 4 - all five roles have authenticated identity and no password hashes
+  ---
+  duration_ms: 47.5749
+  type: 'test'
+  ...
+# Subtest: anonymous GPS access and query-string JWT are rejected
+ok 5 - anonymous GPS access and query-string JWT are rejected
+  ---
+  duration_ms: 24.4172
+  type: 'test'
+  ...
+# Subtest: customer cannot access fleet, analytics or internal reports
+ok 6 - customer cannot access fleet, analytics or internal reports
+  ---
+  duration_ms: 51.4652
+  type: 'test'
+  ...
+# Subtest: public tracking is redacted and unknown tracking returns 404
+ok 7 - public tracking is redacted and unknown tracking returns 404
+  ---
+  duration_ms: 16.5419
+  type: 'test'
+  ...
+# Subtest: shipment server validation rejects empty and negative cargo
+ok 8 - shipment server validation rejects empty and negative cargo
+  ---
+  duration_ms: 31.6769
+  type: 'test'
+  ...
+# Subtest: create, edit, list search, status filter and pagination persist
+ok 9 - create, edit, list search, status filter and pagination persist
+  ---
+  duration_ms: 44.4265
+  type: 'test'
+  ...
+# Subtest: customer resource ownership applies to detail and all shipment reports
+ok 10 - customer resource ownership applies to detail and all shipment reports
+  ---
+  duration_ms: 47.8127
+  type: 'test'
+  ...
+# Subtest: warehouse scan stores staging bay and rejects invalid bay
+ok 11 - warehouse scan stores staging bay and rejects invalid bay
+  ---
+  duration_ms: 24.3573
+  type: 'test'
+  ...
+# Subtest: status machine rejects arbitrary and unsigned delivered transitions
+ok 12 - status machine rejects arbitrary and unsigned delivered transitions
+  ---
+  duration_ms: 24.4577
+  type: 'test'
+  ...
+# Subtest: missing driver, aggregate weight and volume capacity are enforced
+ok 13 - missing driver, aggregate weight and volume capacity are enforced
+  ---
+  duration_ms: 56.9961
+  type: 'test'
+  ...
+# Subtest: concurrent conflicting assignment has one winner and retries deduplicate
+ok 14 - concurrent conflicting assignment has one winner and retries deduplicate
+  ---
+  duration_ms: 43.416
+  type: 'test'
+  ...
+# Subtest: driver sees only assigned shipments and cannot inspect another shipment
+ok 15 - driver sees only assigned shipments and cannot inspect another shipment
+  ---
+  duration_ms: 30.6168
+  type: 'test'
+  ...
+# Subtest: active assignment blocks maintenance status and unvalidated reassignment
+ok 16 - active assignment blocks maintenance status and unvalidated reassignment
+  ---
+  duration_ms: 16.682
+  type: 'test'
+  ...
+# Subtest: GPS preserves duplicate and out-of-order events without reverting latest position
+ok 17 - GPS preserves duplicate and out-of-order events without reverting latest position
+  ---
+  duration_ms: 64.2591
+  type: 'test'
+  ...
+# Subtest: GPS rejects impossible coordinates, invalid time, event collision and foreign vehicle
+ok 18 - GPS rejects impossible coordinates, invalid time, event collision and foreign vehicle
+  ---
+  duration_ms: 44.0872
+  type: 'test'
+  ...
+# Subtest: GPS teleportation remains in history and does not update projection
+ok 19 - GPS teleportation remains in history and does not update projection
+  ---
+  duration_ms: 24.927
+  type: 'test'
+  ...
+# Subtest: GPS ETA updates from trusted coordinates and late events cannot revert it
+ok 20 - GPS ETA updates from trusted coordinates and late events cannot revert it
+  ---
+  duration_ms: 30.7212
+  type: 'test'
+  ...
+# Subtest: delay updates ETA and scopes customer notifications
+ok 21 - delay updates ETA and scopes customer notifications
+  ---
+  duration_ms: 36.8476
+  type: 'test'
+  ...
+# Subtest: POD requires a real image signature and valid coordinates
+ok 22 - POD requires a real image signature and valid coordinates
+  ---
+  duration_ms: 16.3102
+  type: 'test'
+  ...
+# Subtest: signed POD persists photo, signature, history and releases assignment
+ok 23 - signed POD persists photo, signature, history and releases assignment
+  ---
+  duration_ms: 100.1761
+  type: 'test'
+  ...
+# Subtest: all seven PDFs are binary, persist download evidence and reject missing resources
+ok 24 - all seven PDFs are binary, persist download evidence and reject missing resources
+  ---
+  duration_ms: 367.5655
+  type: 'test'
+  ...
+# Subtest: CSV export quotes embedded delimiters, prevents formulas and honors filters
+ok 25 - CSV export quotes embedded delimiters, prevents formulas and honors filters
+  ---
+  duration_ms: 25.2129
+  type: 'test'
+  ...
+# Subtest: maintenance validates vehicle, cost and completion status
+ok 26 - maintenance validates vehicle, cost and completion status
+  ---
+  duration_ms: 45.1914
+  type: 'test'
+  ...
+# Subtest: analytics comes from stored data and finite zero-safe calculations
+ok 27 - analytics comes from stored data and finite zero-safe calculations
+  ---
+  duration_ms: 1648.7673
+  type: 'test'
+  ...
+# Subtest: notification retries persist failures and move to dead letter with controlled recovery
+ok 28 - notification retries persist failures and move to dead letter with controlled recovery
+  ---
+  duration_ms: 188.2102
+  type: 'test'
+  ...
+# Subtest: webhook signatures and event idempotency are verified
+ok 29 - webhook signatures and event idempotency are verified
+  ---
+  duration_ms: 26.6997
+  type: 'test'
+  ...
+# Subtest: optimizer timeout/failure returns safe error and no fabricated route
+ok 30 - optimizer timeout/failure returns safe error and no fabricated route
+  ---
+  duration_ms: 13.6163
+  type: 'test'
+  ...
+# Subtest: logout revokes the access token server-side
+ok 31 - logout revokes the access token server-side
+  ---
+  duration_ms: 361.0753
+  type: 'test'
+  ...
+# Subtest: refresh cookies rotate, revoke previous access and reject refresh replay
+ok 32 - refresh cookies rotate, revoke previous access and reject refresh replay
+  ---
+  duration_ms: 408.8692
+  type: 'test'
+  ...
+# Subtest: fleet and driver status endpoints validate availability, fuel and enums
+ok 33 - fleet and driver status endpoints validate availability, fuel and enums
+  ---
+  duration_ms: 85.3558
+  type: 'test'
+  ...
+# Subtest: valid reassignment releases old resources and cancellation records history
+ok 34 - valid reassignment releases old resources and cancellation records history
+  ---
+  duration_ms: 99.8673
+  type: 'test'
+  ...
+# Subtest: warehouse loading, driver lifecycle, notification read and manifest boundaries work
+ok 35 - warehouse loading, driver lifecycle, notification read and manifest boundaries work
+  ---
+  duration_ms: 134.1464
+  type: 'test'
+  ...
+# {"event":"request_error","requestId":"req-1795811316567-dqfouq","type":"SyntaxError"}
+# Subtest: malformed JSON and unknown endpoints return safe correlated errors
+ok 36 - malformed JSON and unknown endpoints return safe correlated errors
+  ---
+  duration_ms: 31.0238
+  type: 'test'
+  ...
+# Subtest: empty route and maintenance reports preserve zero values without sample rows
+ok 37 - empty route and maintenance reports preserve zero values without sample rows
+  ---
+  duration_ms: 23.8172
+  type: 'test'
+  ...
+1..37
+# tests 37
+# suites 0
+# pass 37
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8572.5088

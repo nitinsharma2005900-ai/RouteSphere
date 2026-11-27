@@ -1,0 +1,2 @@
+compose-smoke	Run python tests/container_smoke.py	2026-11-27T20:45:20.3459980Z Container UI, API, PostgreSQL, Redis, Python and persistent shipment verified
+compose-smoke	Run SMOKE_RECHECK=1 python tests/container_smoke.py	2026-11-27T20:45:23.1489156Z Container restart retained shipment and authenticated session

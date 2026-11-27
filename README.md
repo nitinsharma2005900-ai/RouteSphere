@@ -42,6 +42,7 @@ Run the last three commands in separate terminals. Open http://localhost:3000. F
 npm run lint
 npm run typecheck
 npm test
+python -m pytest tests/test_pdf_reports.py -v
 python -m pytest services/optimizer -v
 npm run test:postgres
 npm audit --audit-level=high
@@ -66,7 +67,7 @@ All seven PDF reports use stored data. Shipping labels contain real Code128/QR s
 
 The Next.js/Express project and separate FastAPI project are deployed on Vercel. Their private environment variables include `DATABASE_URL`, `JWT_SECRET`, `SERVICE_TOKEN`, `OPTIMIZER_SERVICE_URL`, `CORE_API_URL`, `BLOB_READ_WRITE_TOKEN`, `CRON_SECRET` and optional cache/webhook settings. Store credentials through Vercel, never in Git. A private resource was provisioned specifically for RouteSphere on Neon Free, plus private Blob storage. No paid plan was purchased.
 
-Docker Compose defines API, frontend, Python, PostgreSQL, Redis and worker services with persistent volumes and health checks. Local Docker execution was unavailable on the audit machine; see the GitHub Actions container results for actual build evidence. GitHub Actions runs lint, types, audit, Node/Python/PostgreSQL/Redis/browser tests and the production build, then publishes images on successful main pushes. Git deployment configuration is documented separately from observed deployment results.
+Docker Compose defines API, frontend, Python, PostgreSQL, Redis and worker services with persistent volumes and health checks. Local Docker execution was unavailable on the audit machine; see the GitHub Actions container results for actual build evidence. GitHub Actions runs lint, types, audit, Node/Python/PostgreSQL/Redis/browser tests and the production build, then publishes images on successful main pushes. Both Vercel projects are connected to this repository for production deployments from main. The full Compose smoke test also verifies a committed shipment and session survive an API restart.
 
 ```sh
 node scripts/backup.js backup backups/private-snapshot.json
@@ -80,7 +81,7 @@ Create the backup directory first. Backups contain account and location data: ke
 - Hosted Redis provisioning still requires the Vercel account's marketplace terms flow to complete. The application works with its PostgreSQL outbox and uncached KPI fallback; no hosted Redis success is claimed.
 - Route planning uses nearest-neighbor plus 2-Opt, a fixed road-distance factor and configurable average speed. It is not OR-Tools, traffic-aware navigation, or a proof of global optimality. Infeasible time windows fail explicitly. GPS is simulated.
 - Hobby Cron runs daily. Frequent external notification delivery requires the supplied continuous worker on a suitable host; no paid worker was purchased.
-- Independent human review and account-plan-dependent private branch protection require the repository owner. CI/deployment results are recorded as observed, not assumed.
+- Independent human review is not claimed. GitHub rejected private branch protection with HTTP 403 because it requires an account upgrade or public repository. No upgrade was purchased; the repository stays private.
 - The existing seeded historical deliveries have no fabricated POD certificates; such downloads return 404 until genuine evidence exists.
 
 See [incident analysis](docs/incident_rca.md) and the documentation PDF for the full assessment-by-assessment findings and current evidence.

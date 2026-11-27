@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: PostgreSQL migrations create domain tables and indexes
+ok 1 - PostgreSQL migrations create domain tables and indexes
+  ---
+  duration_ms: 2219.856
+  type: 'test'
+  ...
+# Subtest: PostgreSQL transaction persists and survives a fresh client
+ok 2 - PostgreSQL transaction persists and survives a fresh client
+  ---
+  duration_ms: 1268.8476
+  type: 'test'
+  ...
+# Subtest: PostgreSQL rolls back every collection after a handler exception
+ok 3 - PostgreSQL rolls back every collection after a handler exception
+  ---
+  duration_ms: 998.5563
+  type: 'test'
+  ...
+# Subtest: PostgreSQL enforces tracking uniqueness and positive cargo
+ok 4 - PostgreSQL enforces tracking uniqueness and positive cargo
+  ---
+  duration_ms: 1455.5969
+  type: 'test'
+  ...
+# Subtest: PostgreSQL foreign keys reject missing vehicles atomically
+ok 5 - PostgreSQL foreign keys reject missing vehicles atomically
+  ---
+  duration_ms: 1353.8268
+  type: 'test'
+  ...
+# Subtest: PostgreSQL serializes concurrent updates without losing increments
+ok 6 - PostgreSQL serializes concurrent updates without losing increments
+  ---
+  duration_ms: 5365.5525
+  type: 'test'
+  ...
+# Subtest: PostgreSQL GPS constraints reject impossible coordinates
+ok 7 - PostgreSQL GPS constraints reject impossible coordinates
+  ---
+  duration_ms: 801.1498
+  type: 'test'
+  ...
+# Subtest: PostgreSQL backup checksum is verified and restore rejects nonempty target
+ok 8 - PostgreSQL backup checksum is verified and restore rejects nonempty target
+  ---
+  duration_ms: 4999.3374
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18935.3117

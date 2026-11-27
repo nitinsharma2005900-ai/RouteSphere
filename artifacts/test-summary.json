@@ -1,0 +1,26 @@
+{
+  "sourceCommit": "3106b1caa0d151eebeb983af76fc0b1e244e2bbd",
+  "automatedSuites": {
+    "expressApi": 37,
+    "fastApiAndOptimizer": 12,
+    "realPostgreSql": 8,
+    "independentPdf": 9,
+    "liveBrowser": 12
+  },
+  "totalAutomated": 78,
+  "liveApiWorkflowGroups": 17,
+  "livePdfDownloads": 7,
+  "labelSymbolsIndependentlyDecoded": [
+    "Code128",
+    "QR"
+  ],
+  "productionAccess": "Five unique private passwords verified; previous sessions revoked; old seed password rejected with 401.",
+  "transientFailure": "One live report batch hit a transport error. The repeated full run and independent parsing/decoding passed.",
+  "evidence": [
+    "verification.json",
+    "browser-results.json",
+    "live-verification.json",
+    "pdf-verification.json",
+    "ci-status.json"
+  ]
+}

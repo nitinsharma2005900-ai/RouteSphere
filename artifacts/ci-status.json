@@ -1,0 +1,53 @@
+{
+  "conclusion": "success",
+  "headSha": "3106b1caa0d151eebeb983af76fc0b1e244e2bbd",
+  "jobs": [
+    {
+      "completedAt": "2026-11-27T20:42:26Z",
+      "conclusion": "success",
+      "databaseId": 140728551518,
+      "name": "verify",
+      "startedAt": "2026-11-27T20:39:48Z",
+      "status": "completed",
+      "url": "https://github.com/nitinsharma2005900-ai/RouteSphere/actions/runs/46065147611/job/140728551518"
+    },
+    {
+      "completedAt": "2026-11-27T20:44:28Z",
+      "conclusion": "success",
+      "databaseId": 140729524347,
+      "name": "containers (frontend, Dockerfile.frontend)",
+      "startedAt": "2026-11-27T20:42:28Z",
+      "status": "completed",
+      "url": "https://github.com/nitinsharma2005900-ai/RouteSphere/actions/runs/46065147611/job/140729524347"
+    },
+    {
+      "completedAt": "2026-11-27T20:43:05Z",
+      "conclusion": "success",
+      "databaseId": 140729524356,
+      "name": "containers (optimizer, Dockerfile.optimizer)",
+      "startedAt": "2026-11-27T20:42:29Z",
+      "status": "completed",
+      "url": "https://github.com/nitinsharma2005900-ai/RouteSphere/actions/runs/46065147611/job/140729524356"
+    },
+    {
+      "completedAt": "2026-11-27T20:43:47Z",
+      "conclusion": "success",
+      "databaseId": 140729524387,
+      "name": "containers (api, Dockerfile.api)",
+      "startedAt": "2026-11-27T20:42:28Z",
+      "status": "completed",
+      "url": "https://github.com/nitinsharma2005900-ai/RouteSphere/actions/runs/46065147611/job/140729524387"
+    },
+    {
+      "completedAt": "2026-11-27T20:45:27Z",
+      "conclusion": "success",
+      "databaseId": 140730256018,
+      "name": "compose-smoke",
+      "startedAt": "2026-11-27T20:44:30Z",
+      "status": "completed",
+      "url": "https://github.com/nitinsharma2005900-ai/RouteSphere/actions/runs/46065147611/job/140730256018"
+    }
+  ],
+  "status": "completed",
+  "url": "https://github.com/nitinsharma2005900-ai/RouteSphere/actions/runs/46065147611"
+}

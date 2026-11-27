@@ -1,0 +1,9 @@
+{
+  "stops": 50,
+  "durationSeconds": 0.006516,
+  "baselineKm": 209.86,
+  "optimizedKm": 46.56,
+  "savingsPercent": 77.8,
+  "correctness": "All 50 stops appear once; route does not exceed the identical-stop FIFO baseline",
+  "limitations": "Synthetic coordinates and heuristic distance factor; not a road-network or production-load benchmark"
+}

@@ -1,0 +1,10 @@
+verify	Run npm test	2026-11-27T20:40:48.4879281Z # tests 37
+verify	Run npm test	2026-11-27T20:40:48.4882311Z # pass 37
+verify	Run npm test	2026-11-27T20:40:48.4883276Z # fail 0
+verify	Run python -m pytest tests/test_pdf_reports.py --junitxml=artifacts/pdf.xml -v	2026-11-27T20:40:49.9497677Z ========================= 9 passed, 1 warning in 0.34s =========================
+verify	Run npm run test:postgres	2026-11-27T20:40:51.1049814Z # tests 8
+verify	Run npm run test:postgres	2026-11-27T20:40:51.1051102Z # pass 8
+verify	Run npm run test:postgres	2026-11-27T20:40:51.1051644Z # fail 0
+verify	Run node scripts/verify_redis.js	2026-11-27T20:40:51.4468771Z Redis cache round trip, reuse and expiry verified
+verify	Run python -m pytest services/optimizer --junitxml=artifacts/pytest.xml -v	2026-11-27T20:40:52.3397658Z ======================== 12 passed, 2 warnings in 0.59s ========================
+verify	Run npm run test:browser:local	2026-11-27T20:42:17.5346990Z   12 passed (38.9s)
