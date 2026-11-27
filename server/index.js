@@ -1,4 +1,4 @@
-require('dotenv').config({quiet:true});
+require('dotenv').config({path:['.env.development.local','.env.local','.env'],quiet:true});
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');

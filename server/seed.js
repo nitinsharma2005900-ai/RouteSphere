@@ -1,3 +1,4 @@
+require('dotenv').config({path:['.env.development.local','.env.local','.env'],quiet:true});
 const bcrypt = require('bcryptjs');
 const db = require('./db');
 

@@ -178,6 +178,7 @@ export default function DriverDashboard() {
                 if (found) {
                   setActiveShipment(found);
                   setIsDelivered(found.status === 'DELIVERED');
+                  setSimState('STOPPED');setRecipientSignatureName('');setDeliveryNotes('');setPhotoBase64('');setSignatureBase64('');setPodStatusMessage('');
                 }
               }}
               className="p-2 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
@@ -343,7 +344,7 @@ export default function DriverDashboard() {
                   }}/>{photoBase64 && <p className="text-xs text-emerald-300">Photo ready to attach</p>}
                 </div>
 
-                <SignatureCapture onChange={setSignatureBase64} />
+                <SignatureCapture key={activeShipment.id} onChange={setSignatureBase64} />
               </div>
 
               <button

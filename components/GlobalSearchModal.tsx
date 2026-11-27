@@ -8,9 +8,10 @@ import { Search, Package, Truck, Layers, Users, X, ArrowRight, ShieldCheck, Down
 interface GlobalSearchModalProps {
   isOpen: boolean;
   onClose: () => void;
+  currentRole: string;
 }
 
-export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModalProps) {
+export default function GlobalSearchModal({ isOpen, onClose, currentRole }: GlobalSearchModalProps) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [shipments, setShipments] = useState<any[]>([]);
@@ -92,7 +93,7 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModal
                   { label: 'Driver Cockpit', path: '/dashboard/driver', icon: Truck },
                   { label: 'Warehouse Station', path: '/dashboard/warehouse', icon: Package },
                   { label: 'Customer Portal', path: '/dashboard/customer', icon: Users },
-                ].map((item, idx) => {
+                ].filter(item=>item.path===`/dashboard/${currentRole.toLowerCase()}`).map((item, idx) => {
                   const Icon = item.icon;
                   return (
                     <button
@@ -120,8 +121,12 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModal
                   key={s.id}
                   onClick={() => {
                     onClose();
-                    router.push(`/dashboard/customer?trk=${s.trackingNumber}`);
+                    downloadReport(`/api/reports/shipment-summary/${s.id}/pdf`);
                   }}
+                  title="Download shipment summary PDF"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={event=>{if(event.key==='Enter'){onClose();downloadReport(`/api/reports/shipment-summary/${s.id}/pdf`);}}}
                   className="p-3 rounded-xl border border-slate-800 bg-slate-950/40 hover:bg-slate-850 hover:border-emerald-500/50 flex items-center justify-between cursor-pointer transition-all"
                 >
                   <div className="flex items-center space-x-3">

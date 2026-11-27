@@ -2,6 +2,7 @@ const { test, before, after }=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const crypto=require('node:crypto');
 process.env.NODE_ENV='test';process.env.DATABASE_URL=process.env.TEST_DATABASE_URL || '';
+process.env.BLOB_READ_WRITE_TOKEN='';process.env.BLOB_STORE_ID='';
 process.env.LOCAL_DB_FILE=path.resolve(`test-results/api-${process.pid}.json`);
 process.env.JWT_SECRET=crypto.randomBytes(48).toString('hex');
 process.env.SEED_PASSWORD='RouteSphere_Test_Only_48!';process.env.WEBHOOK_SECRET='test-webhook-secret';

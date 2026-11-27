@@ -111,7 +111,7 @@ export default function TopNav({ currentRole, title, subtitle }: TopNavProps) {
         </div>
       </header>
 
-      <GlobalSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+      <GlobalSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} currentRole={currentRole} />
     </>
   );
 }

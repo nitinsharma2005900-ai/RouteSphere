@@ -10,7 +10,7 @@
     "seed": "node server/seed.js",
     "test": "node --test tests/api.test.js",
     "test:e2e": "playwright test",
-    "test:all": "npm run lint && npm run typecheck && npm test && npm run test:pytest && npm run build && npm run test:e2e",
+    "test:all": "npm run lint && npm run typecheck && npm test && npm run test:pytest && npm run test:postgres && npm audit --audit-level=high && npm run build && npm run test:browser:local",
     "test:pytest": "python -m pytest services/optimizer -v",
     "test:browser:local": "node scripts/run_local_browser.js",
     "test:postgres": "node --test tests/postgres.test.js",
