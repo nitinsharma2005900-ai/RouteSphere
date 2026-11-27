@@ -2,7 +2,9 @@ const bcrypt = require('bcryptjs');
 const db = require('./db');
 
 async function seedDatabase() {
-  const passwordHash = bcrypt.hashSync('RouteSphere@2026', 10);
+  if (db.getCollection('users').length) throw new Error('Database is not empty; seed refuses to overwrite existing data');
+  if (!process.env.SEED_PASSWORD || process.env.SEED_PASSWORD.length < 16) throw new Error('Set SEED_PASSWORD to a private value of at least 16 characters');
+  const passwordHash = bcrypt.hashSync(process.env.SEED_PASSWORD, 12);
 
   // 1. Five Local Demo User Accounts
   const users = [
@@ -346,7 +348,7 @@ async function seedDatabase() {
     proofOfDeliveries: [],
     maintenanceRecords,
     notifications,
-    auditLogs: []
+    auditLogs: [], sessions: [], files: [], jobs: [], webhookEvents: []
   };
 
   db.write(seedBundle);
@@ -360,4 +362,8 @@ async function seedDatabase() {
   console.log(` - ${notifications.length} Initial Alerts`);
 }
 
-seedDatabase();
+if (require.main === module) {
+  require('dotenv').config();
+  db.transaction(seedDatabase).then(() => db.pool?.end()).catch(error => { console.error(error.message); process.exitCode = 1; db.pool?.end(); });
+}
+module.exports = seedDatabase;

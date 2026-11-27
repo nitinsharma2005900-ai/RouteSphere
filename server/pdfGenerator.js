@@ -90,7 +90,7 @@ class PdfReportGenerator {
   /**
    * 2. Shipping Label (with Barcode & QR code representation)
    */
-  static generateShippingLabel(shipment, stream) {
+  static async generateShippingLabel(shipment, stream) {
     const doc = new PDFDocument({ margin: 25, size: [400, 600] }); // Standard logistics label aspect
     doc.pipe(stream);
 
@@ -135,8 +135,8 @@ class PdfReportGenerator {
     doc.fillColor('#0f172a').fontSize(11).font('Helvetica-Bold')
        .text(`${shipment.weightKg} KG`, 30, 242)
        .text(`${shipment.packageCount || 1} PC`, 120, 242)
-       .text('94105', 210, 242)
-       .text('ZONE 4', 310, 242);
+       .text(shipment.recipientAddress?.match(/\b\d{5}\b/)?.[0] || 'N/A', 210, 242)
+       .text('DOMESTIC', 310, 242);
 
     // Tracking Number Section
     doc.strokeColor('#064e3b').lineWidth(1).moveTo(15, 275).lineTo(385, 275).stroke();
@@ -144,52 +144,11 @@ class PdfReportGenerator {
     doc.fillColor('#064e3b').fontSize(15).font('Courier-Bold')
        .text(shipment.trackingNumber, 25, 298);
 
-    // Simulated 1D Barcode (Vector Lines)
-    const barcodeY = 325;
-    const barcodeHeight = 65;
-    const barcodeStartX = 35;
-    // Draw pseudo Code128 bars
-    let currX = barcodeStartX;
-    const barPattern = [3,1,2,4,1,3,2,1,4,2,1,3,1,2,3,4,1,2,1,3,4,2,1,2,3,1,4,2,3,1,2,4,1,3,2,1,4,2,1,3,2,1,3,4,1,2];
-    doc.fillColor('#000000');
-    barPattern.forEach((w, idx) => {
-      if (idx % 2 === 0) {
-        doc.rect(currX, barcodeY, w * 1.6, barcodeHeight).fill();
-      }
-      currX += (w * 1.6) + 1.2;
-    });
-
-    // Human readable text below barcode
-    doc.fillColor('#000000').fontSize(10).font('Courier')
-       .text(`* ${shipment.trackingNumber} *`, 25, barcodeY + barcodeHeight + 8, { align: 'center', width: 350 });
-
-    // Divider
-    doc.strokeColor('#cbd5e1').moveTo(15, 420).lineTo(385, 420).stroke();
-
-    // 2D QR Code Representation & Handling Instructions
-    // Draw 2D QR Code representation box
-    doc.rect(30, 435, 95, 95).strokeColor('#0f172a').lineWidth(1.5).stroke();
-    // Inner QR markers
-    doc.rect(38, 443, 24, 24).fill('#0f172a');
-    doc.rect(42, 447, 16, 16).fill('#ffffff');
-    doc.rect(46, 451, 8, 8).fill('#0f172a');
-
-    doc.rect(93, 443, 24, 24).fill('#0f172a');
-    doc.rect(97, 447, 16, 16).fill('#ffffff');
-    doc.rect(101, 451, 8, 8).fill('#0f172a');
-
-    doc.rect(38, 498, 24, 24).fill('#0f172a');
-    doc.rect(42, 502, 16, 16).fill('#ffffff');
-    doc.rect(46, 506, 8, 8).fill('#0f172a');
-
-    // Pseudo QR data dots
-    for (let r = 0; r < 6; r++) {
-      for (let c = 0; c < 6; c++) {
-        if ((r + c) % 2 === 0) {
-          doc.rect(68 + c * 4, 473 + r * 4, 3, 3).fill('#0f172a');
-        }
-      }
-    }
+    const bwip = require('bwip-js');
+    const barcode = await bwip.toBuffer({bcid:'code128',text:shipment.trackingNumber,scale:3,height:16,includetext:true});
+    const qr = await bwip.toBuffer({bcid:'qrcode',text:shipment.trackingNumber,scale:3});
+    doc.image(barcode,35,325,{fit:[330,80]});
+    doc.image(qr,30,435,{fit:[95,95]});
 
     doc.fillColor('#064e3b').fontSize(11).font('Helvetica-Bold')
        .text('EXPEDITED FREIGHT', 140, 440);
@@ -202,7 +161,7 @@ class PdfReportGenerator {
     // Footer
     doc.rect(15, 545, 370, 40).fill('#f1f5f9');
     doc.fillColor('#064e3b').fontSize(9).font('Helvetica-Bold')
-       .text('ROUTESPHERE LOGISTICS NETWORK • ISO 9001 CERTIFIED', 25, 558, { align: 'center', width: 350 });
+       .text('ROUTESPHERE LOGISTICS NETWORK • EDUCATIONAL SANDBOX LABEL', 25, 558, { align: 'center', width: 350 });
 
     doc.end();
   }
@@ -254,6 +213,7 @@ class PdfReportGenerator {
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     stops.forEach((s, idx) => {
+        if (y > doc.page.height - 120) { doc.addPage(); y = 55; }
       if (idx % 2 === 1) {
         doc.rect(40, y - 4, 515, 26).fill('#f8fafc');
         doc.fillColor('#1e293b');
@@ -275,7 +235,7 @@ class PdfReportGenerator {
        .text('DISPATCH AUTHORIZATION & SAFETY CLEARANCE', 55, y + 12);
     doc.fontSize(9).font('Helvetica').fillColor('#334155')
        .text('Dispatcher Signature: _______________________      Date: _______________', 55, y + 32)
-       .text('Driver Acknowledgment: _____________________      Tire & Cargo Verified: [ X ]', 55, y + 50);
+       .text('Driver Acknowledgment: _____________________      Tire & Cargo Verified: [   ]', 55, y + 50);
 
     doc.end();
   }
@@ -341,6 +301,7 @@ class PdfReportGenerator {
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     stops.forEach((st, idx) => {
+        if (y > doc.page.height - 120) { doc.addPage(); y = 55; }
       if (idx % 2 === 1) {
         doc.rect(40, y - 4, 515, 22).fill('#f8fafc');
         doc.fillColor('#1e293b');
@@ -348,16 +309,16 @@ class PdfReportGenerator {
       doc.text(`${st.sequence || idx + 1}`, 52, y);
       doc.text(st.id || `ST-${idx + 1}`, 85, y);
       doc.text((st.address || '').slice(0, 32), 150, y);
-      doc.text(`${st.demand_weight_kg || 75} kg`, 340, y);
-      doc.text(`${st.distance_from_prev_km || 2.5} km`, 425, y);
-      doc.text(`${st.driving_time_min || 5.0} min`, 495, y);
+      doc.text(`${st.demand_weight_kg ?? 0} kg`, 340, y);
+      doc.text(`${st.distance_from_prev_km ?? 0} km`, 425, y);
+      doc.text(`${st.driving_time_min ?? 0} min`, 495, y);
       y += 22;
     });
 
     // Verification Seal Footer
     doc.rect(0, doc.page.height - 45, doc.page.width, 45).fill('#f8fafc');
     doc.fillColor('#64748b').fontSize(8).font('Helvetica')
-       .text('Generated by RouteSphere Python VRP Solver Engine. Mathematical optimality proof logged.', 40, doc.page.height - 32)
+       .text('Generated by RouteSphere Python VRP Solver Engine. Heuristic estimates; optimality is not guaranteed.', 40, doc.page.height - 32)
        .text('RouteSphere Logistics SaaS • https://routesphere.io', 40, doc.page.height - 20);
 
     doc.end();
@@ -375,13 +336,13 @@ class PdfReportGenerator {
     doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold')
        .text('CERTIFICATE OF DELIVERY', 40, 25);
     doc.fontSize(11).font('Helvetica')
-       .text('Proof of Delivery (POD) Legal Verification & Custody Transfer', 40, 55);
+       .text('Proof of Delivery (POD) Recorded Signature & Custody Transfer', 40, 55);
 
     doc.fillColor('#111827').fontSize(14).font('Helvetica-Bold')
        .text(`Shipment: ${shipment.trackingNumber}`, 40, 115);
     doc.fontSize(10).font('Helvetica').fillColor('#4b5563')
        .text(`Delivered Timestamp: ${podData.deliveredAt || new Date().toISOString()}`, 40, 135)
-       .text(`GPS Verification: Lat ${podData.deliveryLat || shipment.recipientLat || '37.7749'}, Lng ${podData.deliveryLng || shipment.recipientLng || '-122.4194'}`, 40, 150);
+       .text(`GPS Record: Lat ${podData.deliveryLat ?? shipment.recipientLat}, Lng ${podData.deliveryLng ?? shipment.recipientLng}`, 40, 150);
 
     // Recipient Details Card
     doc.rect(40, 175, 515, 90).fillAndStroke('#f0fdf4', '#10b981');
@@ -389,7 +350,7 @@ class PdfReportGenerator {
        .text('RECIPIENT & CONSIGNMENT VERIFICATION', 55, 190);
     doc.fontSize(10).font('Helvetica').fillColor('#1f2937')
        .text(`Signer Name: ${podData.recipientName || shipment.recipientName}`, 55, 210)
-       .text(`ID Verification: Confirmed Government / Corporate Badge`, 55, 225)
+       .text(`Identity verification: Recipient supplied name`, 55, 225)
        .text(`Carrier Agent: ${shipment.assignedDriverId || 'David Miller (Certified Driver)'}`, 55, 240)
        .text(`Delivery Address: ${shipment.recipientAddress}`, 290, 210, { width: 245 });
 
@@ -398,10 +359,9 @@ class PdfReportGenerator {
        .text('Digital Signature Evidence', 40, 290);
 
     doc.rect(40, 310, 250, 100).strokeColor('#9ca3af').stroke();
-    doc.fontSize(9).font('Helvetica').fillColor('#6b7280')
-       .text('[Digital Signature Capture]', 50, 320);
+    if (podData.signatureUrl?.startsWith('data:image/')) doc.image(Buffer.from(podData.signatureUrl.split(',')[1],'base64'),50,318,{fit:[230,65]});
     doc.fontSize(13).font('Courier-Bold').fillColor('#064e3b')
-       .text(`/s/ ${podData.recipientName || shipment.recipientName}`, 50, 350);
+       .text(`/s/ ${podData.recipientName || shipment.recipientName}`, 50, 390);
     doc.fontSize(8.5).font('Courier').fillColor('#475569')
        .text(`Digitally Signed: ${podData.deliveredAt || new Date().toISOString()}`, 50, 375);
 
@@ -416,12 +376,12 @@ class PdfReportGenerator {
     doc.fillColor('#047857').fontSize(10).font('Helvetica-Bold')
        .text('CHAIN OF CUSTODY CLOSED: DELIVERED AND AUDITED', 55, 458);
     doc.fontSize(8.5).font('Helvetica').fillColor('#065f46')
-       .text('This digital certificate serves as official commercial proof of cargo receipt pursuant to RouteSphere Carrier Terms.', 55, 475);
+       .text('Synthetic logistics demonstration. Signature hash identifies the captured evidence.', 55, 475);
 
     // Verification Seal Footer
     doc.rect(0, doc.page.height - 45, doc.page.width, 45).fill('#f8fafc');
     doc.fillColor('#64748b').fontSize(8).font('Helvetica')
-       .text('RouteSphere Logistics SaaS • https://routesphere.io • Verification Token: SHA256-POD-VALID', 40, doc.page.height - 25);
+       .text(`Signature SHA256: ${podData.signatureHash || 'Unavailable'}`, 40, doc.page.height - 25);
 
     doc.end();
   }
@@ -441,8 +401,8 @@ class PdfReportGenerator {
        .text('Preventative Maintenance, Work Orders & DOT Compliance Records', 40, 52);
 
     // Metrics Overview
-    const totalRecords = records?.length || 3;
-    const totalExpenditure = (records || []).reduce((acc, r) => acc + (Number(r.cost) || 0), 0) || 1650;
+    const totalRecords = records?.length ?? 0;
+    const totalExpenditure = (records || []).reduce((acc, r) => acc + (Number(r.cost) || 0), 0);
 
     doc.rect(40, 100, 155, 60).fillAndStroke('#f0fdf4', '#10b981');
     doc.fillColor('#064e3b').fontSize(8.5).font('Helvetica-Bold').text('TOTAL SERVICE EVENTS', 50, 110);
@@ -454,7 +414,7 @@ class PdfReportGenerator {
 
     doc.rect(390, 100, 165, 60).fillAndStroke('#f0fdf4', '#10b981');
     doc.fillColor('#064e3b').fontSize(8.5).font('Helvetica-Bold').text('FLEET READINESS', 400, 110);
-    doc.fontSize(18).text(`93.3%`, 400, 125);
+    doc.fontSize(18).text(`${vehicles.length ? (vehicles.filter(v=>v.status !== 'MAINTENANCE').length/vehicles.length*100).toFixed(1) : 0}%`, 400, 125);
 
     // Records Table
     let y = 185;
@@ -479,6 +439,7 @@ class PdfReportGenerator {
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     maintenanceList.forEach((m, idx) => {
+        if (y > doc.page.height - 120) { doc.addPage(); y = 55; }
       if (idx % 2 === 1) {
         doc.rect(40, y - 4, 515, 22).fill('#f8fafc');
         doc.fillColor('#1e293b');
@@ -514,10 +475,10 @@ class PdfReportGenerator {
        .text('RouteSphere Network Performance, Fleet Utilization & SLA Metrics', 40, 52);
 
     // 4 Key KPIs Cards
-    const totalShipments = kpis?.totalShipments || 50;
-    const onTimeRate = kpis?.onTimeDeliveryRate || 88.0;
-    const utilizationRate = kpis?.fleetUtilizationRate || 80.0;
-    const delayedCount = kpis?.delayed || 6;
+    const totalShipments = kpis?.totalShipments ?? 0;
+    const onTimeRate = kpis?.onTimeDeliveryRate ?? 0;
+    const utilizationRate = kpis?.fleetUtilizationRate ?? 0;
+    const delayedCount = kpis?.delayed ?? 0;
 
     let y = 105;
     doc.rect(40, y, 115, 65).fillAndStroke('#f0fdf4', '#10b981');
@@ -566,6 +527,7 @@ class PdfReportGenerator {
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     weekly.forEach((w, idx) => {
+        if (y > doc.page.height - 120) { doc.addPage(); y = 55; }
       if (idx % 2 === 1) {
         doc.rect(40, y - 4, 515, 22).fill('#f8fafc');
         doc.fillColor('#1e293b');

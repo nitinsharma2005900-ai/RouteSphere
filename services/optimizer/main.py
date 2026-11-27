@@ -1,19 +1,22 @@
 import uvicorn
-from fastapi import FastAPI, HTTPException, status
+import os
+import hmac
+import httpx
+from fastapi import FastAPI, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
-from services.optimizer.models import (
+from .models import (
     GpsIngestPayload, GpsIngestResponse,
     EtaCalculationRequest, EtaCalculationResponse
 )
-from services.optimizer.route_engine import (
+from .route_engine import (
     RouteOptimizer, RouteOptimizationRequest, RouteOptimizationResponse
 )
-from services.optimizer.tracking_engine import TrackingEventEngine
+from .tracking_engine import TrackingEventEngine
 
 app = FastAPI(
     title="RouteSphere Python Optimization & Tracking Microservice",
     version="1.0.0",
-    description="Dedicated domain microservice providing VRP Route Optimization (OR-Tools/2-Opt), GPS Stream Ingestion, and Real-Time ETA Projections."
+    description="Nearest-neighbor and 2-Opt route sequencing, durable core-backed GPS access, and estimated ETA calculations."
 )
 
 app.add_middleware(
@@ -25,6 +28,16 @@ app.add_middleware(
 )
 
 engine = TrackingEventEngine()
+
+@app.middleware('http')
+async def service_auth(request: Request, call_next):
+    from starlette.responses import JSONResponse
+    if request.url.path == '/health':
+        return await call_next(request)
+    secret = os.environ.get('SERVICE_TOKEN', '')
+    if not secret or not hmac.compare_digest(request.headers.get('x-service-token', ''), secret):
+        return JSONResponse({'detail': 'Service authentication required'}, status_code=401)
+    return await call_next(request)
 
 @app.get("/health")
 def health_check():
@@ -47,14 +60,16 @@ def optimize_route(request: RouteOptimizationRequest):
         optimizer = RouteOptimizer(request)
         result = optimizer.optimize()
         return result
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Route optimization calculation failed: {str(e)}"
-        )
+            detail="Route optimization calculation failed"
+        ) from e
 
 @app.post("/api/v1/gps/ingest", response_model=GpsIngestResponse)
-def ingest_gps_event(payload: GpsIngestPayload):
+async def ingest_gps_event(payload: GpsIngestPayload):
     """
     Idempotent GPS event stream ingestion:
     - Deduplicates repeated event IDs
@@ -62,8 +77,8 @@ def ingest_gps_event(payload: GpsIngestPayload):
     - Handles delayed and out-of-order events
     - Updates latest vehicle state safely
     """
-    result = engine.ingest_event(payload)
-    return result
+    data = await core_request('POST', '/api/gps/ingest', payload.model_dump(mode='json'))
+    return GpsIngestResponse(status=data['status'], event_id=payload.event_id, is_duplicate=data['status']=='ACK_DEDUPLICATED', is_out_of_order=data.get('outOfOrder', False), latest_position_applied=data.get('latest_position_applied', False), message='Authoritative event persisted by core API')
 
 @app.post("/api/v1/eta/calculate", response_model=EtaCalculationResponse)
 def calculate_eta(request: EtaCalculationRequest):
@@ -73,14 +88,35 @@ def calculate_eta(request: EtaCalculationRequest):
     return engine.calculate_eta(request)
 
 @app.get("/api/v1/gps/vehicle/{vehicle_id}/latest")
-def get_latest_vehicle_position(vehicle_id: str):
-    if vehicle_id not in engine.latest_vehicle_states:
-        raise HTTPException(status_code=404, detail=f"Vehicle {vehicle_id} has no GPS records")
-    return engine.latest_vehicle_states[vehicle_id]
+async def get_latest_vehicle_position(vehicle_id: str):
+    vehicles = await core_request('GET', '/api/fleet/vehicles')
+    vehicle = next((v for v in vehicles if v['id'] == vehicle_id), None)
+    if not vehicle:
+        raise HTTPException(status_code=404, detail='Vehicle not found')
+    return vehicle
 
 @app.get("/api/v1/gps/events")
-def get_all_events(limit: int = 100):
-    return engine.event_history[-limit:]
+async def get_all_events(limit: int = 100):
+    events = await core_request('GET', '/api/gps/events')
+    return events[-max(1, min(limit, 100)):]
+
+@app.get('/api/v1/fleet/report')
+async def fleet_report():
+    vehicles = await core_request('GET', '/api/fleet/vehicles')
+    return {'total': len(vehicles), 'with_recent_gps': sum(bool(v.get('lastGpsAt')) for v in vehicles), 'vehicles': vehicles}
+
+async def core_request(method, path, payload=None):
+    base = os.environ.get('CORE_API_URL')
+    if not base:
+        raise HTTPException(status_code=503, detail='Core persistence service is not configured')
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.request(method, base+path, json=payload, headers={'X-Service-Token': os.environ.get('SERVICE_TOKEN', '')})
+        if response.status_code >= 400:
+            raise HTTPException(status_code=response.status_code, detail='Core service rejected request')
+        return response.json()
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=503, detail='Core persistence service unavailable') from e
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8010, reload=True)

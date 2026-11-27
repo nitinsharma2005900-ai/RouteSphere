@@ -1,10 +1,10 @@
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 class GpsIngestPayload(BaseModel):
     event_id: str = Field(..., description="Unique idempotency ID from tracker")
-    vehicle_id: Optional[str] = None
+    vehicle_id: str = Field(min_length=1)
     shipment_id: Optional[str] = None
     latitude: float = Field(..., ge=-90.0, le=90.0)
     longitude: float = Field(..., ge=-180.0, le=180.0)
@@ -13,6 +13,13 @@ class GpsIngestPayload(BaseModel):
     altitude_m: float = Field(default=0.0)
     timestamp: datetime = Field(..., description="Hardware recording timestamp (ISO8601)")
     metadata: Optional[Dict[str, Any]] = None
+
+    @field_validator('timestamp')
+    @classmethod
+    def timezone_required(cls, value):
+        if value.tzinfo is None:
+            raise ValueError('GPS timestamp requires a timezone')
+        return value
 
 class GpsIngestResponse(BaseModel):
     status: str
@@ -36,12 +43,12 @@ class VehicleState(BaseModel):
     status: str = "IN_TRANSIT"
 
 class EtaCalculationRequest(BaseModel):
-    current_lat: float
-    current_lng: float
-    destination_lat: float
-    destination_lng: float
-    average_speed_kmh: float = 40.0
-    traffic_factor: float = 1.15 # 15% traffic delay buffer
+    current_lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    current_lng: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    destination_lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    destination_lng: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    average_speed_kmh: float = Field(default=40, gt=0, le=130, allow_inf_nan=False)
+    traffic_factor: float = Field(default=1.15, ge=1, le=5, allow_inf_nan=False)
 
 class EtaCalculationResponse(BaseModel):
     distance_km: float

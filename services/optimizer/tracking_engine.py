@@ -1,8 +1,8 @@
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional
-from services.optimizer.models import GpsIngestPayload, GpsIngestResponse, VehicleState, EtaCalculationRequest, EtaCalculationResponse
-from services.optimizer.route_engine import haversine_distance_km
+from .models import GpsIngestPayload, GpsIngestResponse, VehicleState, EtaCalculationRequest, EtaCalculationResponse
+from .route_engine import haversine_distance_km
 
 logger = logging.getLogger("routesphere.tracking")
 
@@ -71,13 +71,16 @@ class TrackingEventEngine:
 
         if v_id in self.latest_vehicle_states:
             current_latest = self.latest_vehicle_states[v_id]
-            if event.timestamp < current_latest.last_timestamp:
+            if event.timestamp <= current_latest.last_timestamp:
                 # Older event arriving late: keep in history, but DO NOT overwrite current vehicle position!
                 is_out_of_order = True
                 applied_to_latest = False
                 logger.info(f"Delayed/out-of-order event {event.event_id} for vehicle {v_id} stored in history without reverting latest position.")
 
-        if applied_to_latest and not is_teleportation:
+        if is_teleportation:
+            applied_to_latest = False
+
+        if applied_to_latest:
             self.latest_vehicle_states[v_id] = VehicleState(
                 vehicle_id=v_id,
                 latest_lat=event.latitude,
