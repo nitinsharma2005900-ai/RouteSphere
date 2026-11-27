@@ -19,6 +19,7 @@ services:
       interval: 5s
       retries: 10
   api:
+    image: ${ROUTESPHERE_IMAGE_PREFIX:-ghcr.io/nitinsharma2005900-ai/routesphere}-api:${ROUTESPHERE_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.api
@@ -31,6 +32,7 @@ services:
       REDIS_URL: redis://redis:6379
       OPTIMIZER_SERVICE_URL: http://optimizer:8000
       CORS_ORIGINS: http://localhost:3000
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
     ports: ['127.0.0.1:5000:5000']
     depends_on:
       db: {condition: service_healthy}
@@ -40,6 +42,7 @@ services:
       interval: 15s
       retries: 5
   worker:
+    image: ${ROUTESPHERE_IMAGE_PREFIX:-ghcr.io/nitinsharma2005900-ai/routesphere}-api:${ROUTESPHERE_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.api
@@ -49,6 +52,7 @@ services:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
   optimizer:
+    image: ${ROUTESPHERE_IMAGE_PREFIX:-ghcr.io/nitinsharma2005900-ai/routesphere}-optimizer:${ROUTESPHERE_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.optimizer
@@ -60,10 +64,13 @@ services:
       interval: 15s
       retries: 5
   frontend:
+    image: ${ROUTESPHERE_IMAGE_PREFIX:-ghcr.io/nitinsharma2005900-ai/routesphere}-frontend:${ROUTESPHERE_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    environment: *api_environment
+    environment:
+      <<: *api_environment
+      PORT: 3000
     ports: ['127.0.0.1:3000:3000']
     depends_on: [api, optimizer]
 volumes:

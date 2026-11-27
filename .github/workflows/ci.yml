@@ -85,3 +85,32 @@ jobs:
           file: ${{ matrix.dockerfile }}
           push: true
           tags: ghcr.io/nitinsharma2005900-ai/routesphere-${{ matrix.name }}:${{ github.sha }}
+  compose-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: containers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      ROUTESPHERE_IMAGE_TAG: ${{ github.sha }}
+      POSTGRES_PASSWORD: ephemeral-container-test-password
+      JWT_SECRET: ephemeral-container-jwt-secret-at-least-32-characters
+      SERVICE_TOKEN: ephemeral-container-service-token
+      SEED_PASSWORD: RouteSphere_Test_Only_48!
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with: {registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}'}
+      - run: docker compose config --quiet
+      - run: docker compose pull
+      - run: docker compose up -d --no-build
+      - run: docker compose exec -T api node server/seed.js
+      - run: python tests/container_smoke.py
+      - run: docker compose restart api
+      - run: SMOKE_RECHECK=1 python tests/container_smoke.py
+      - if: failure()
+        run: docker compose logs --tail 80
+      - if: always()
+        run: docker compose down -v
