@@ -1,3 +1,6 @@
 reportlab==5.1.0
 pypdf==7.1.0
 PyYAML==6.0.3
+PyMuPDF==2.2
+zxing-cpp==3.2.0.post1
+Pillow==13.0.0

@@ -14,7 +14,6 @@ app.disable('x-powered-by');
 app.set('trust proxy', requestProxyTrust);
 function requestProxyTrust(address, index) { return index === 0; }
 app.use(cors({ origin: (process.env.CORS_ORIGINS || 'http://localhost:3000').split(','), credentials: true }));
-app.use(express.json({ limit: '3mb', verify: (req,res,buffer) => { req.rawBody = buffer.toString('utf8'); } }));
 
 // Request Logging and Correlation ID Middleware
 app.use((req, res, next) => {
@@ -27,6 +26,7 @@ app.use((req, res, next) => {
 });
 
 app.use(require('helmet')());
+app.use(express.json({ limit: '3mb', verify: (req,res,buffer) => { req.rawBody = buffer.toString('utf8'); } }));
 app.use('/api/auth/login', require('express-rate-limit').rateLimit({ windowMs: 900000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false }));
 app.use(db.middleware);
 app.use(securityGate);
@@ -474,13 +474,16 @@ app.get('/api/reports/dispatch-manifest/:id/pdf', authenticate, (req, res) => {
   const shipments = db.getCollection('shipments');
   const vehicles = db.getCollection('vehicles');
   const drivers = db.getCollection('drivers');
+  const vehicle=vehicles.find(v=>v.id===req.params.id||v.vehicleNumber===req.params.id);
+  if(!vehicle)return res.status(404).json({error:'Manifest vehicle not found'});
+  const manifestVehicleId=vehicle.id;
   const manifestData = {
     manifestId: req.params.id,
     date: new Date().toISOString().split('T')[0],
-    driverName: drivers.find(d => d.id === shipments.find(s => s.assignedVehicleId === req.query.vehicleId)?.assignedDriverId)?.name || 'All assigned drivers',
-    vehicleNumber: vehicles.find(v => v.id === req.query.vehicleId)?.vehicleNumber || 'All assigned vehicles',
+    driverName: drivers.find(d => d.id === shipments.find(s => s.assignedVehicleId === manifestVehicleId)?.assignedDriverId)?.name || 'All assigned drivers',
+    vehicleNumber: vehicles.find(v => v.id === manifestVehicleId)?.vehicleNumber || 'All assigned vehicles',
     depotName: 'San Francisco Central Hub (WH-SFO)',
-    shipments: shipments.filter(s => s.assignedVehicleId && !['DELIVERED','CANCELLED'].includes(s.status) && (!req.query.vehicleId || s.assignedVehicleId === req.query.vehicleId))
+    shipments: shipments.filter(s => s.assignedVehicleId && !['DELIVERED','CANCELLED'].includes(s.status) && (!manifestVehicleId || s.assignedVehicleId === manifestVehicleId))
   };
 
   res.setHeader('Content-Type', 'application/pdf');

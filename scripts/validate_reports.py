@@ -12,14 +12,16 @@ for file in Path('artifacts/live-downloads').glob('*.pdf'):
  results.append({'file':file.name,'pages':len(reader.pages),'textCharacters':len(text),'status':'passed'})
 assert len(results)==7
 try:
- import fitz,cv2,numpy as np
- doc=fitz.open('artifacts/live-downloads/label.pdf')
- pix=doc[0].get_pixmap(matrix=fitz.Matrix(3,3))
- bitmap=np.frombuffer(pix.samples,dtype=np.uint8).reshape(pix.height,pix.width,pix.n)
- value,_,_=cv2.QRCodeDetector().detectAndDecode(bitmap)
- assert value==evidence['trackingNumber'], 'QR payload did not match tracking number'
- results.append({'check':'Shipping-label QR decoded from rendered PDF','value':value,'status':'passed'})
+ import pymupdf,zxingcpp
+ from PIL import Image
+ doc=pymupdf.open('artifacts/live-downloads/label.pdf')
+ pix=doc[0].get_pixmap(matrix=pymupdf.Matrix(3,3))
+ bitmap=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
+ decoded=zxingcpp.read_barcodes(bitmap)
+ assert any(str(item.format)=='Code 128' and item.text==evidence['trackingNumber'] for item in decoded)
+ assert any(str(item.format)=='QR Code' and item.text==evidence['trackingNumber'] for item in decoded)
+ results.append({'check':'Code128 and QR independently decoded from rendered shipping-label PDF','value':evidence['trackingNumber'],'status':'passed'})
 except ImportError:
- results.append({'check':'QR decoder','status':'not-run','reason':'OpenCV is not installed; Code128/QR generation uses bwip-js'})
+ results.append({'check':'Barcode decoder','status':'not-run','reason':'Install docs/requirements.txt to decode rendered labels'})
 Path('artifacts/pdf-verification.json').write_text(json.dumps(results,indent=2))
 print(json.dumps(results,indent=2))

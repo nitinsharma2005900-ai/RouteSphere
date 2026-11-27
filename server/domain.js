@@ -102,7 +102,7 @@ function addHistory(shipment, notes, location) {
   db.saveCollection('shipmentHistory', history);
 }
 function transition(req, res, shipment, target) {
-  const edges = { PENDING: ['WAREHOUSE_RECEIVED','READY_FOR_DISPATCH','CANCELLED'], WAREHOUSE_RECEIVED: ['LOADING','READY_FOR_DISPATCH','CANCELLED'], READY_FOR_DISPATCH: ['LOADING','DISPATCHED','CANCELLED'], LOADING: ['DISPATCHED','IN_TRANSIT','CANCELLED'], DISPATCHED: ['IN_TRANSIT','CANCELLED'], IN_TRANSIT: ['OUT_FOR_DELIVERY','CANCELLED'], OUT_FOR_DELIVERY: [], DELIVERED: [], CANCELLED: [] };
+  const edges = { PENDING: ['WAREHOUSE_RECEIVED','READY_FOR_DISPATCH','CANCELLED'], WAREHOUSE_RECEIVED: ['LOADING','READY_FOR_DISPATCH','CANCELLED'], READY_FOR_DISPATCH: ['LOADING','DISPATCHED','CANCELLED'], LOADING: ['DISPATCHED','IN_TRANSIT','CANCELLED'], DISPATCHED: ['IN_TRANSIT','CANCELLED'], IN_TRANSIT: ['OUT_FOR_DELIVERY','CANCELLED'], OUT_FOR_DELIVERY: ['CANCELLED'], DELIVERED: [], CANCELLED: [] };
   if (!['ADMIN','DISPATCHER','WAREHOUSE_OPERATOR','DRIVER'].includes(req.user.role)) return res.status(403).json({ error: 'Status change denied' });
   if (req.user.role === 'WAREHOUSE_OPERATOR' && !['WAREHOUSE_RECEIVED','LOADING','READY_FOR_DISPATCH'].includes(target)) return res.status(403).json({ error: 'Warehouse transition denied' });
   if (req.user.role === 'DRIVER' && !['IN_TRANSIT','OUT_FOR_DELIVERY'].includes(target)) return res.status(403).json({ error: 'Driver transition denied' });
@@ -111,7 +111,7 @@ function transition(req, res, shipment, target) {
   if (['DISPATCHED','IN_TRANSIT','OUT_FOR_DELIVERY'].includes(target) && !shipment.assignedVehicleId) return res.status(409).json({ error: 'Vehicle assignment required' });
   shipment.status = target; shipment.updatedAt = now();
   db.saveCollection('shipments', db.getCollection('shipments'));
-  addHistory(shipment, req.body.notes || `Status: ${target}`, req.body.location);
+  addHistory(shipment, req.body?.notes || `Status: ${target}`, req.body?.location);
   if (terminal(shipment)) releaseAssignments(shipment);
   notify(shipment, 'STATUS_CHANGED', `Shipment is ${target}`);
   res.json({ success: true, shipment });

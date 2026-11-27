@@ -48,3 +48,53 @@ test('notification retries persist failures and move to dead letter with control
 test('webhook signatures and event idempotency are verified',async()=>{const body={eventId:'webhook-regression-1',type:'SANDBOX_LABEL_CREATED'};assert.equal((await send('post','/webhooks/events',null,body)).status,401);const sig=crypto.createHmac('sha256',process.env.WEBHOOK_SECRET).update(JSON.stringify(body)).digest('hex');const req=()=>request(app).post('/api/webhooks/events').set('X-RouteSphere-Signature',sig).send(body);assert.equal((await req()).status,202);assert.equal((await req()).body.deduplicated,true);});
 test('optimizer timeout/failure returns safe error and no fabricated route',async()=>{const previous=process.env.OPTIMIZER_SERVICE_URL;process.env.OPTIMIZER_SERVICE_URL='http://127.0.0.1:1';const r=await send('post','/routes/optimize','dispatcher',{stops:[]});assert.equal(r.status,503);assert.equal(r.body.total_distance_km,undefined);process.env.OPTIMIZER_SERVICE_URL=previous;});
 test('logout revokes the access token server-side',async()=>{const login=await send('post','/auth/login',null,{email:'customer@routesphere.io',password:process.env.SEED_PASSWORD});const token=login.body.token;assert.equal((await request(app).post('/api/auth/logout').set('Authorization',`Bearer ${token}`)).status,200);assert.equal((await request(app).get('/api/auth/me').set('Authorization',`Bearer ${token}`)).status,401);});
+
+test('refresh cookies rotate, revoke previous access and reject refresh replay',async()=>{
+ const agent=request.agent(app);
+ const login=await agent.post('/api/auth/login').send({email:'customer@routesphere.io',password:process.env.SEED_PASSWORD});assert.equal(login.status,200);
+ const refreshCookie=login.headers['set-cookie'].find(v=>v.startsWith('rs_refresh=')).split(';')[0];
+ const renewed=await agent.post('/api/auth/refresh').send({});assert.equal(renewed.status,200);
+ assert.equal((await request(app).get('/api/auth/me').set('Authorization',`Bearer ${login.body.token}`)).status,401);
+ assert.equal((await agent.get('/api/auth/me')).status,200);
+ assert.equal((await request(app).post('/api/auth/refresh').set('Cookie',refreshCookie).send({})).status,401);
+});
+test('fleet and driver status endpoints validate availability, fuel and enums',async()=>{
+ const ships=(await send('get','/shipments','admin')).body.shipments;
+ const vehicles=(await send('get','/fleet/vehicles','admin')).body;
+ const free=vehicles.find(v=>!ships.some(s=>s.assignedVehicleId===v.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ assert.equal((await send('patch',`/fleet/vehicles/${free.id}/status`,'admin',{status:'AVAILABLE',fuelLevel:200})).status,422);
+ assert.equal((await send('patch',`/fleet/vehicles/${free.id}/status`,'admin',{status:'AVAILABLE',fuelLevel:50})).body.fuelLevel,50);
+ const drivers=(await send('get','/fleet/drivers','admin')).body;
+ const available=drivers.find(d=>!ships.some(s=>s.assignedDriverId===d.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ assert.equal((await send('patch',`/fleet/drivers/${available.id}/status`,'admin',{status:'BAD'})).status,422);
+ assert.equal((await send('patch',`/fleet/drivers/${available.id}/status`,'admin',{status:'OFF_DUTY'})).body.status,'OFF_DUTY');
+ assert.equal((await send('patch',`/fleet/drivers/${available.id}/status`,'admin',{status:'AVAILABLE'})).status,200);
+});
+test('valid reassignment releases old resources and cancellation records history',async()=>{
+ const row=await create();const original={shipmentId:row.id,vehicleId:vehicle.id,driverId:driver.id};
+ assert.equal((await send('post','/dispatch/assign','dispatcher',original)).status,200);
+ const ships=(await send('get','/shipments','admin')).body.shipments;
+ const vehicles=(await send('get','/fleet/vehicles','admin')).body;
+ const replacement=vehicles.find(v=>v.id!==vehicle.id&&v.status==='AVAILABLE'&&!ships.some(s=>s.assignedVehicleId===v.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ const drivers=(await send('get','/fleet/drivers','admin')).body;
+ const replacementDriver=drivers.find(d=>d.id!==driver.id&&d.status==='AVAILABLE'&&!ships.some(s=>s.assignedDriverId===d.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ const moved=await send('post','/dispatch/reassign','dispatcher',{shipmentId:row.id,newVehicleId:replacement.id,newDriverId:replacementDriver.id,reason:'Controlled verification'});assert.equal(moved.status,200);
+ assert.equal((await send('get','/fleet/vehicles','admin')).body.find(v=>v.id===vehicle.id).status,'AVAILABLE');
+ assert.equal((await send('delete',`/shipments/${row.id}`,'dispatcher')).status,200);
+ const read=await send('get',`/shipments/${row.id}`,'admin');assert.equal(read.body.status,'CANCELLED');assert.ok(read.body.history.some(h=>h.status==='CANCELLED'));
+});
+test('warehouse loading, driver lifecycle, notification read and manifest boundaries work',async()=>{
+ const row=await create();assert.equal((await send('post','/dispatch/assign','dispatcher',{shipmentId:row.id,vehicleId:vehicle.id,driverId:driver.id})).status,200);
+ const loaded=await send('post','/warehouse/scan','warehouse',{barcode:row.trackingNumber,bayCode:'D-09',scanType:'LOAD_VEHICLE'});assert.equal(loaded.status,200);assert.equal(loaded.body.shipment.status,'IN_TRANSIT');
+ assert.equal((await send('put',`/shipments/${row.id}/status`,'driver',{status:'OUT_FOR_DELIVERY'})).status,200);
+ assert.equal((await send('get',`/reports/dispatch-manifest/${vehicle.id}/pdf`,'dispatcher')).status,200);
+ assert.equal((await send('get','/reports/dispatch-manifest/missing/pdf','dispatcher')).status,404);
+ const notices=(await send('get','/notifications','customer')).body;const notice=notices.find(n=>n.userId==='USR-CUSTOMER-01');assert.ok(notice);
+ assert.equal((await send('patch',`/notifications/${notice.id}/read`,'customer',{})).status,200);assert.equal((await send('patch','/notifications/absent/read','customer',{})).status,404);
+ assert.equal((await send('delete',`/shipments/${row.id}`,'dispatcher')).status,200);
+});
+test('malformed JSON and unknown endpoints return safe correlated errors',async()=>{
+ const bad=await request(app).post('/api/auth/login').set('Content-Type','application/json').send('{broken');assert.equal(bad.status,400);assert.ok(bad.headers['x-request-id']);assert.equal(bad.body.error,'Invalid JSON request');
+ assert.equal((await send('get','/does-not-exist','admin')).status,404);
+ assert.equal((await send('get','/routes','dispatcher')).status,200);assert.equal((await send('get','/audit','admin')).status,200);
+});
