@@ -1,65 +1,69 @@
-# RouteSphere Incident Root Cause Analysis (RCA) & Resilience Handbook
+# RouteSphere incident simulations and observed defects
 
-## Incident 01: GPS Anomaly Teleportation & Out-of-Order Packet Delivery
-**Incident ID:** INC-2026-GPS-001  
-**Severity:** High  
-**Affected Subsystem:** Tracking Event Engine (`services/optimizer/tracking_engine.py` & `server/index.js`)
+These are controlled synthetic cases and actual audit findings. They are not claims of customer incidents.
 
-### 1. Root Cause Analysis
-During high-traffic regional transit along the Highway 101 corridor, vehicle onboard cellular modules experienced intermittent cell-tower handoffs and transient connection drops. Packet transmission buffers flushed out-of-order, causing a GPS packet timestamped 14:02:10 to arrive at the ingest server *after* a packet timestamped 14:02:45. A naive ingest listener that blindly updated `vehicle.currentLat` and `vehicle.currentLng` based on packet arrival time caused the vehicle marker on dispatcher and customer live maps to visually "rewind" and teleport backwards by 3.2 kilometers.
+## Incorrect vehicle position
 
-### 2. Resolution & Fix Implementation
-1. **Hardware Timestamp Monotonicity Check:** The GPS Ingestion Engine checks the device hardware timestamp `packet.timestamp` against `vehicle.last_hardware_timestamp`.
-2. **Out-of-Order History Preservation:** If an incoming event is chronologically older than the last recorded hardware timestamp, the packet is stored in the persistent audit trail (`gpsEvents` table) for historical replay and route compliance, but is prohibited from overwriting active real-time vehicle coordinates (`applied_to_latest = False`).
-3. **Speed Boundary Anomaly Filter:** Computed implied road velocity between consecutive checkpoints must not exceed 220 km/h. Physically impossible velocity jumps trigger an immediate anomaly flag (`isAnomaly = True`).
-4. **Automated Regression Test:** Implemented in `services/optimizer/test_tracking_optimizer.py::test_gps_out_of_order_preservation` and verified in CI.
+Trigger: a delayed GPS packet arrives after a newer position, an event ID is retried, or a tracker jumps an impossible distance.
 
----
+Cause: the original public ingestion interface permitted unscoped events and did not reject conflicting payload reuse or preserve a trustworthy anomaly projection.
 
-## Incident 02: Concurrent Vehicle Over-Assignment Race Condition
-**Incident ID:** INC-2026-DSP-002  
-**Severity:** Critical  
-**Affected Subsystem:** Dispatch Engine (`server/index.js` & `prisma/schema.prisma`)
+Resolution: authenticate the sender, require an active vehicle assignment, validate coordinates/speed/time/heading and shipment ownership, preserve event history, deduplicate identical IDs, reject conflicting reuse, and avoid applying older/equal-time or impossible-jump events. Database coordinate constraints and transaction boundaries back the application checks.
 
-### 1. Root Cause Analysis
-Two dispatchers working during peak morning sorting simultaneously assigned Vehicle `RS-TRK-01` to two distinct heavy freight consignments (`SHP-1002` and `SHP-1005`). Because the read operations were uncoordinated and without row-level locking or optimistic concurrency controls, both dispatcher requests read the vehicle status as `AVAILABLE`. Both assignments were committed, resulting in a severe 8,500 kg overload exceeding the vehicle's maximum legal payload rating.
+Evidence: API GPS duplicate, collision, foreign-vehicle and teleportation tests; Python tracking tests; actual live duplicated/older events with fresh fleet reads.
 
-### 2. Resolution & Fix Implementation
-1. **Database Constraint & Atomic State Machine:** Updated Prisma schema with compound unique index `@@index([vehicleId, status])` and atomic validation before committing assignment transactions.
-2. **Server-Side Payload Capacity Guard:** Implemented in `server/index.js`:
-   ```javascript
-   if (shipment.weightKg > vehicle.capacityWeightKg) {
-     return res.status(400).json({ error: 'Capacity Violation' });
-   }
-   ```
-3. **Automated Regression Test:** Implemented in `tests/api.test.js::Dispatch Assignment rejects capacity violation` which proves the API rejects over-capacity assignments with status 400.
+## Delayed tracking and stale dashboards
 
----
+Trigger: telemetry commits while a dispatcher has an open map; an old packet arrives later.
 
-## Incident 03: Redis BullMQ Queue Backlog & Dead-Letter Recovery
-**Incident ID:** INC-2026-QUE-003  
-**Severity:** High  
-**Affected Subsystem:** Background Worker & Queue Consumer
+Cause: UI views used hardcoded API hosts and one-time loading; map initialization could capture empty vehicle data.
 
-### 1. Root Cause Analysis
-During high-volume batch shipment imports (500+ bulk orders ingested in under 30 seconds), downstream geocoding rate limits triggered worker retries without exponential backoff. The job queue experienced a cascading backlog of 4,200 retries, starving priority dispatch notification jobs.
+Resolution: same-origin requests, a map-ready refresh, periodic fleet refresh, explicit simulation controls, and monotonic projection. Production does not claim a hardware feed or traffic prediction.
 
-### 2. Resolution & Fix Implementation
-1. **Exponential Backoff & Jitter:** Configured BullMQ retry backoff: `backoff: { type: 'exponential', delay: 2000 }` with jitter.
-2. **Dead-Letter Queue (DLQ):** Jobs failing more than 5 times are automatically routed to a dead-letter queue (`dlq-shipment-events`) with correlation IDs preserved for manual inspection.
-3. **Queue Health Endpoint:** Exposed `/api/health/queues` reporting active, waiting, failed, and delayed counts.
+Evidence: live driver GPS broadcast and authenticated fleet reads; browser map markers and filters. Polling adds a documented refresh delay rather than claiming WebSocket delivery.
 
----
+## Route service outage or invalid route
 
-## Incident 04: External Notification Provider Outage & Circuit Breaker
-**Incident ID:** INC-2026-NTF-004  
-**Severity:** Medium  
-**Affected Subsystem:** External Notification Gateway
+Trigger: FastAPI is unavailable, cargo exceeds capacity, a time window cannot be met, or input contains impossible/nonfinite values.
 
-### 1. Root Cause Analysis
-An external SMS/Webhook gateway experienced an unannounced 25-minute outage, causing outgoing shipment status notifications to hang on socket connect timeouts (30 seconds per request), exhausting Express connection pool threads.
+Cause: Express swallowed upstream failures and returned a fabricated nearest-neighbor result with an inflated baseline and an OR-Tools label.
 
-### 2. Resolution & Fix Implementation
-1. **Strict 2500ms Timeout:** Replaced unbounded socket calls with `AbortController` timeouts of 2500ms.
-2. **Circuit-Breaker Pattern:** After 5 consecutive gateway timeout failures, the circuit breaker opens for 60 seconds, immediately short-circuiting downstream calls and falling back to persistent in-app notifications in `notifications` table.
-3. **Idempotency Key:** Webhook notifications carry an `X-Idempotency-Key: notif_{shipmentId}_{status}` to prevent duplicate alerts when the gateway recovers.
+Resolution: bounded timeouts, explicit 422/503 responses, authenticated service calls, real persisted route results, same-stop baseline comparisons, capacity handling and window validation. No false success fallback remains.
+
+Evidence: Python HTTP and route tests; controlled upstream failure test; real live route and ETA responses and report downloads.
+
+## Queue backlog and notification outage
+
+Trigger: an external notification endpoint fails repeatedly or cache state is lost.
+
+Cause: the original README claimed Redis/BullMQ retries without an implemented durable queue.
+
+Resolution: PostgreSQL owns an outbox with attempts, next-attempt timestamps, exponential retry, five-attempt dead-letter state and administrator recovery. In-app notifications are committed immediately. A separately runnable worker processes continuously; Vercel Hobby Cron handles bounded daily batches. Redis is a disposable KPI cache, never the only copy of a job.
+
+Evidence: actual automated failing-provider retries, dead-letter transition, manual retry and in-app recovery. Hosted cache status is reported honestly; no SMS/email/carrier delivery is claimed without configuration.
+
+## Assignment conflict and cancellation defect
+
+Trigger: two dispatchers assign the same shipment; a driver/vehicle is reused for conflicting work; cancellation is sent with no JSON body.
+
+Cause: independent file writes and incomplete resource/capacity checks allowed inconsistent state. The cancellation handler later uncovered by regression tests dereferenced an absent request body.
+
+Resolution: advisory-lock-protected PostgreSQL transactions, cumulative cargo validation, canonical resource IDs, safe reassignment, guarded transitions and optional body access. Cancelling undelivered work records history and releases unused resources.
+
+Evidence: concurrent assignment, valid reassignment, capacity, driver lifecycle and cancellation regression tests; PostgreSQL concurrent-update and rollback tests.
+
+## Production PDF and migration failures
+
+Observed: Vercel functions failed to load PDFKit's ESM-only transitive dependencies; bundled migration lookup initially targeted a nonexistent path. Some report footers created extra pages.
+
+Resolution: use a tested CommonJS-compatible PDFKit release, pin the compatible font runtime, trace the migration from a stable project path, and render fixed-position footers without page flow. Local runtime checks, automated PDF parsing and independent Code128/QR decoding verify the output. Earlier failed deployments remain visible in platform history.
+
+## Browser CI fixture deletion
+
+Observed: valid CI logins failed while production browser workflows worked.
+
+Cause: the seeded browser database lived under `test-results`, which Playwright clears before a run.
+
+Resolution: isolate browser data under ignored `artifacts/private`, place the API proxy before Next.js filesystem routes, close Redis clients after tests, and scroll the signature pad into view before drawing in browser automation. Checks were repaired rather than skipped.
+
+Evidence: GitHub Actions history and final run artifacts. A failed historical run is not relabeled as successful.

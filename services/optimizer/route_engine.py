@@ -1,29 +1,37 @@
 import math
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 class Stop(BaseModel):
     id: str
     address: str
-    latitude: float
-    longitude: float
-    demand_weight_kg: float = 0.0
-    demand_volume_m3: float = 0.0
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    demand_weight_kg: float = Field(default=0, ge=0, allow_inf_nan=False)
+    demand_volume_m3: float = Field(default=0, ge=0, allow_inf_nan=False)
     time_window_start_min: Optional[int] = None # Minutes from midnight/start
     time_window_end_min: Optional[int] = None
-    service_time_min: int = 10
+    service_time_min: int = Field(default=10, ge=0, le=1440)
+
+    @model_validator(mode='after')
+    def validate_window(self):
+        if self.time_window_start_min is not None and self.time_window_start_min < 0:
+            raise ValueError('Time window start must be nonnegative')
+        if self.time_window_end_min is not None and self.time_window_end_min < (self.time_window_start_min or 0):
+            raise ValueError('Time window end must follow start')
+        return self
 
 class VehicleConfig(BaseModel):
-    id: str
-    max_weight_kg: float = 2000.0
-    max_volume_m3: float = 15.0
-    average_speed_kmh: float = 40.0
+    id: str = 'unassigned'
+    max_weight_kg: float = Field(default=2000, gt=0, allow_inf_nan=False)
+    max_volume_m3: float = Field(default=15, gt=0, allow_inf_nan=False)
+    average_speed_kmh: float = Field(default=40, gt=0, le=130, allow_inf_nan=False)
 
 class RouteOptimizationRequest(BaseModel):
-    depot_latitude: float
-    depot_longitude: float
+    depot_latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    depot_longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     depot_address: str = "Central Logistics Hub"
-    stops: List[Stop]
+    stops: List[Stop] = Field(max_length=100)
     vehicle: VehicleConfig = Field(default_factory=VehicleConfig)
     algorithm: str = "VRP-2OPT-HEURISTIC" # Or 'NEAREST_NEIGHBOR', 'CLARKE_WRIGHT'
 
@@ -39,6 +47,7 @@ class OptimizedStop(BaseModel):
     estimated_departure_min: float
     cumulative_distance_km: float
     current_load_kg: float
+    demand_weight_kg: float
 
 class RouteOptimizationResponse(BaseModel):
     success: bool
@@ -147,6 +156,9 @@ class RouteOptimizer:
                 warnings=warnings
             )
 
+        # Compare the same accepted stops. Omitted cargo must not inflate savings.
+        baseline_points=[self.depot]+[(s.latitude,s.longitude) for s in valid_stops]+[self.depot]
+        orig_dist=sum(haversine_distance_km(*baseline_points[i],*baseline_points[i+1]) for i in range(len(baseline_points)-1))
         # Build Points list: index 0 is depot, 1..N are valid stops
         points = [self.depot] + [(s.latitude, s.longitude) for s in valid_stops]
         dist_mat = self.compute_distance_matrix(points)
@@ -191,6 +203,10 @@ class RouteOptimizer:
                 route[best_i:best_j+1] = reversed(route[best_i:best_j+1])
                 improved = True
 
+        fifo=[0]+list(range(1,n))+[0]
+        if sum(dist_mat[route[i]][route[i+1]] for i in range(len(route)-1)) > orig_dist:
+            route=fifo
+
         # Construct optimized stops with cumulative metrics
         opt_stops_result: List[OptimizedStop] = []
         cum_dist = 0.0
@@ -205,7 +221,9 @@ class RouteOptimizer:
             prev_node = route[seq - 1]
             leg_dist = dist_mat[prev_node][node_idx]
             leg_time = (leg_dist / speed) * 60.0 # minutes
-            arrival_min = cum_time + leg_time
+            arrival_min = max(cum_time + leg_time, stop_data.time_window_start_min or 0)
+            if stop_data.time_window_end_min is not None and arrival_min > stop_data.time_window_end_min:
+                raise ValueError(f'No feasible arrival within the delivery window for {stop_data.id}')
             departure_min = arrival_min + stop_data.service_time_min
 
             cum_dist += leg_dist
@@ -222,7 +240,8 @@ class RouteOptimizer:
                 estimated_arrival_min=round(arrival_min, 1),
                 estimated_departure_min=round(departure_min, 1),
                 cumulative_distance_km=round(cum_dist, 2),
-                current_load_kg=round(current_load, 2)
+                current_load_kg=round(current_load, 2),
+                demand_weight_kg=stop_data.demand_weight_kg
             ))
             current_load -= stop_data.demand_weight_kg
             coords_geojson.append([stop_data.longitude, stop_data.latitude])

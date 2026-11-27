@@ -1,157 +1,86 @@
-# RouteSphere — Advanced Full-Stack Logistics Platform
+# RouteSphere
 
-RouteSphere is an enterprise-grade full-stack logistics command platform engineered to manage shipments, vehicles, drivers, route optimization, tracking events, delivery status, and tamper-evident proof of delivery.
+RouteSphere manages shipments, dispatch, warehouse staging, fleet status, GPS events, delivery evidence, maintenance and operational reporting. This repository preserves and corrects the existing Antigravity implementation; it is not a replacement scaffold.
 
----
+- Application: https://routesphere.vercel.app
+- Python processing service: https://routesphere-optimizer.vercel.app/health
+- Repository: https://github.com/nitinsharma2005900-ai/RouteSphere (private)
+- Assessment audit and verified evidence: [documentation PDF](RouteSphere_Project_Documentation.pdf), [assessment matrix](docs/assessment-results.json), [test evidence](artifacts/verification.json).
 
-## 🏛️ Architecture & Technology Stack
+## Architecture
 
-RouteSphere is built with a decoupled, modular multi-service architecture:
+Next.js App Router provides five role workspaces. Its `/api/*` Pages API adapter runs the existing Express application on Vercel. Express owns authentication, shipments, fleet, drivers, assignment, GPS history, delivery proof, notifications, jobs and maintenance. A separate authenticated FastAPI deployment sequences routes and calculates estimated travel times. Python GPS endpoints delegate persistence to Express; they do not create a second authoritative event history.
 
-- **Frontend:** Next.js 16 (App Router), React, TypeScript, Tailwind CSS, Lucide Icons, Framer Motion.
-- **Mapping:** Leaflet with high-performance CartoDB tiles, animated vehicle markers, custom SVG depot pins, and route polylines.
-- **Core Backend API:** Node.js, Express.js REST APIs with JWT authentication, role-based authorization guards (RBAC), and request correlation logging.
-- **Optimization & Telemetry Microservice:** Python 3.13, FastAPI, Pydantic, OR-Tools, 2-Opt VRP heuristic solver, and monotonic GPS stream validator.
-- **Database Layer:** PostgreSQL with Prisma ORM schema (`prisma/schema.prisma`) and durable JSON store fallback for zero-dependency local runs.
-- **Background Jobs & Caching:** Redis, BullMQ with exponential backoff retries and Dead-Letter Queue (DLQ).
-- **Reporting & Verification:** Pure vector PDF generation (PDFKit) generating 7 official reports, plus RFC 4180 CSV exports.
-- **DevOps & Containers:** Docker, Docker Compose, GitHub Actions CI/CD pipeline (`.github/workflows/ci.yml`).
+PostgreSQL through `pg` is the production system of record. The incremental migration stores each entity in an indexed JSONB domain table with primary keys, shipment references, cargo and coordinate checks, and unique tracking/POD constraints. Route stop sequences are embedded in versioned route-plan documents. The old Prisma file is retained as an original design artifact, not an active migration or ORM. This compatibility layer preserves the existing collection-based handlers. Transactions buffer responses until commit; a PostgreSQL advisory lock serializes mutations across instances. This favors correctness for a small deployment over high write throughput.
 
----
+Private Vercel Blob stores signatures and photos; an authenticated API streams them to authorized users. A database file adapter supports deployments without Blob and isolated local tests. Redis provides a disposable five-second KPI cache, with a database fallback. A PostgreSQL outbox owns retry and dead-letter state so cache loss cannot lose jobs. In-app notifications appear immediately. Vercel Hobby Cron processes up to 100 queued jobs daily; `npm run worker` provides continuous processing in Docker or another separately hosted process.
 
-## 🔑 Pre-Configured Local Demo User Accounts (5 Roles)
+## Run the existing application
 
-| Role | User Name | Email | Password | Primary Capabilities |
-| :--- | :--- | :--- | :--- | :--- |
-| **Fleet Administrator** | Elena Rostova | `admin@routesphere.io` | `RouteSphere@2026` | Fleet health, analytics, maintenance work orders, CSV & Analytics PDF |
-| **Dispatcher** | Marcus Vance | `dispatcher@routesphere.io` | `RouteSphere@2026` | VRP route optimization, vehicle & driver assignment, capacity validation, dispatch manifest PDF |
-| **Carrier Driver** | David Miller | `driver@routesphere.io` | `RouteSphere@2026` | Active route stops, GPS broadcast controls (Start/Pause/Resume/Stop), digital signature & photo POD |
-| **Warehouse Operator**| Sarah Chen | `warehouse@routesphere.io` | `RouteSphere@2026` | Rapid barcode/QR scan, bay staging (A-04, B-12, C-01), shipping label PDF |
-| **Customer / Consignee**| Apex Global Logistics | `customer@routesphere.io` | `RouteSphere@2026` | Consignment tracking, checkpoint milestone history, legal POD Certificate PDF |
+Use Node.js 22+, Python 3.13 and npm. Install dependencies:
 
----
-
-## 📋 All 15 Mandatory Assessments Coverage Matrix
-
-| # | Assessment Name | Subsystem & Deliverable | Status |
-| :-: | :--- | :--- | :---: |
-| **01** | **Logistics Frontend** | Next.js App Router, Tailwind, Leaflet live radar, Ctrl+K search, 5 role portals | **COMPLETED** |
-| **02** | **Backend REST APIs** | Express.js REST APIs with RBAC, capacity guards, auditing, and correlation IDs | **COMPLETED** |
-| **03** | **Logistics Database** | PostgreSQL schema, Prisma models, constraints, compound indexes, and audit logs | **COMPLETED** |
-| **04** | **Location & Role Security** | JWT token authentication, 5 role guards, protected coordinate histories | **COMPLETED** |
-| **05** | **Python Route Optimization** | FastAPI OR-Tools & 2-Opt VRP heuristic solver with capacity bounds (20-30% savings) | **COMPLETED** |
-| **06** | **FastAPI Tracking Service** | Real-time GPS stream ingestion, timestamp monotonic validation, and ETA calculation | **COMPLETED** |
-| **07** | **Dispatch & Event Engine** | Idempotent event engine, state transitions, delay detection, and retries | **COMPLETED** |
-| **08** | **Logistics Integrations** | Leaflet maps integration, 7x PDF Kit generation, sandbox external webhook mocks | **COMPLETED** |
-| **09** | **Docker Logistics Stack** | Multi-service Dockerfiles and `docker-compose.yml` with health checks | **COMPLETED** |
-| **10** | **Git Collaboration** | Modular architecture, clean Git commit history, semantic release tags | **COMPLETED** |
-| **11** | **Logistics CI/CD** | GitHub Actions workflow executing Node API and Pytest automated suites | **COMPLETED** |
-| **12** | **Tracking & Dispatch Tests** | 15 Node end-to-end tests + 6 Pytest unit tests (21/21 Passing) | **COMPLETED** |
-| **13** | **API Documentation** | OpenAPI 3.0 specification (`docs/openapi.yaml`) & Postman Collection v2.1 | **COMPLETED** |
-| **14** | **Logistics Deployment** | Vercel serverless / Docker production deployment configuration & runbook | **COMPLETED** |
-| **15** | **Incident RCA Simulation** | 4 in-depth Root Cause Analysis reports with automated regression tests | **COMPLETED** |
-
----
-
-## 📑 Seven Real PDF & CSV Downloads Suite
-
-Every button across the application triggers real binary downloads with valid MIME headers (`application/pdf` and `text/csv`):
-
-1. **Shipment Summary PDF:** `/api/reports/shipment-summary/:id/pdf` — Origin, consignee, cargo weight/volume, assigned vehicle/driver, and chronological audit history.
-2. **Official Shipping Label PDF:** `/api/reports/shipping-label/:id/pdf` — Standard 4x6 parcel label with vector Code128 barcode, 2D QR matrix box, routing codes, and carrier handling instructions.
-3. **Daily Dispatch Manifest PDF:** `/api/reports/dispatch-manifest/pdf` — Multi-stop driver run itinerary with stop sequences, cargo weights, and dispatcher safety clearance signature lines.
-4. **Route Optimization Report PDF:** `/api/reports/route-optimization/pdf` — Python VRP solver execution audit, baseline FIFO comparison, distance savings (km & %), and carbon reduction metrics.
-5. **Proof of Delivery (POD) Certificate PDF:** `/api/reports/pod/:id/pdf` — Legal commercial delivery certificate with recipient electronic signature `/s/`, GPS delivery coordinates, and tamper-evident digital token.
-6. **Fleet Maintenance Report PDF:** `/api/reports/maintenance/pdf` — Fleet readiness index (93.3%), work order log, service types (brakes, tires, battery), and expenditure breakdown.
-7. **Analytics Executive KPI Audit PDF:** `/api/reports/analytics/pdf` — Control tower metrics, on-time delivery rate (88.0%), fleet utilization (80.0%), and weekly dispatch volume trend.
-8. **Filtered Shipments CSV Export:** `/api/reports/shipments/csv` — RFC 4180 compliant CSV export containing all filtered database shipments.
-
----
-
-## 🛠️ Local Development & Running
-
-### Prerequisites
-- Node.js v18+ (tested on Node.js v22)
-- Python 3.10+ (tested on Python 3.13)
-- npm or pnpm
-
-### 1. Seed Initial Logistics Data
-```bash
-node server/seed.js
+```sh
+npm ci
+python -m pip install -r services/optimizer/requirements.txt
 ```
-*Seeds 50 commercial shipments, 15 heavy and electric vehicles, 20 certified drivers, 5 regional hubs, and maintenance logs.*
 
-### 2. Start Core Express Backend API (Port 5000)
-```bash
-node server/index.js
-```
-*Running on `http://localhost:5000`*
+Copy `.env.example` to `.env`. Generate private `JWT_SECRET`, `SERVICE_TOKEN` and `SEED_PASSWORD` values. Seed only an empty database; the seed refuses to overwrite existing users. The seed creates synthetic records and five role accounts (`admin`, `dispatcher`, `driver`, `warehouse`, `customer` at `routesphere.io`) using your private seed password.
 
-### 3. Start Python VRP & GPS Microservice (Port 8000)
-```bash
-python -m uvicorn services.optimizer.main:app --host 0.0.0.0 --port 8000 --reload
-```
-*Swagger docs available at `http://127.0.0.1:8000/docs`*
-
-### 4. Start Next.js Frontend (Port 3000)
-```bash
+```sh
+npm run db:migrate
+npm run seed
+npm run server
+python -m uvicorn services.optimizer.main:app --host 127.0.0.1 --port 8010
 npm run dev
-# or for production build:
-npm run build && npm run start
 ```
-*Access the control tower at `http://localhost:3000`*
 
----
+Run the last three commands in separate terminals. Open http://localhost:3000. For PostgreSQL, set `DATABASE_URL` to a TLS connection string. Production refuses a missing database or weak signing secret. There is no public administrator registration, demo-password bypass, or query-string JWT authentication.
 
-## 🧪 Automated Testing Suite (21 Tests Passing)
+## Verification
 
-### 1. Node.js Backend API End-to-End Suite (15 Tests)
-```bash
+```sh
+npm run lint
+npm run typecheck
 npm test
-# executes node --test tests/api.test.js
-```
-*Tests demo accounts, public tracking, shipment creation, capacity violation rejection (HTTP 400), valid dispatch assignments, POD submissions, all 7 PDF downloads, CSV exports, and GPS coordinate bounds validation.*
-
-### 2. Python VRP & GPS Telemetry Suite (6 Tests)
-```bash
-npm run test:pytest
-# executes pytest services/optimizer/test_tracking_optimizer.py -v
-```
-*Tests nearest-neighbor & 2-Opt route optimization, capacity exceeded exception, GPS idempotency & deduplication, out-of-order packet arrival preservation, invalid coordinates rejection, and real-time ETA calculation.*
-
----
-
-## 🐳 Docker Deployment
-
-To launch the complete containerized stack:
-```bash
-docker compose up --build
+python -m pytest services/optimizer -v
+npm run test:postgres
+npm audit --audit-level=high
+npm run build
+npx playwright install chromium
+npm run test:browser:local
 ```
 
-Services containerized:
-- `frontend`: Next.js Web Interface (Port 3000)
-- `api`: Express.js Core Business API (Port 5000)
-- `optimizer`: FastAPI Python VRP Microservice (Port 8000)
-- `postgres`: PostgreSQL 16 System of Record (Port 5432)
-- `redis`: Redis Queue and Cache Store (Port 6379)
+The PostgreSQL suite requires a database and permission to create a temporary schema. It verifies constraints, rollback, fresh-client persistence, concurrent updates and backup validation, then drops only its generated audit schema. The browser runner creates isolated local data and starts ports 5010, 8010 and 3015. Stop other services on those ports before using it. For a live verification run, set `LIVE_URL` and keep deployment credentials only in the ignored local access file required by the test harness.
 
----
+Tests cover all roles, resource ownership, assignment races, aggregate capacity, GPS duplicates/late packets/anomalies, warehouse staging, signatures, photo uploads, valid PDF downloads, CSV escaping, notification retries and revocation. The PDF and evidence files distinguish checks that ran from unverified or externally blocked work. They do not claim exhaustive coverage of every possible interaction or device.
 
-## ☁️ Vercel Deployment Runbook
+## APIs and data lifecycle
 
-RouteSphere is architected for seamless Vercel deployment:
-1. **Next.js Frontend:** Directly deploys to Vercel with zero modifications (`npm run build` static generation verified).
-2. **Database:** Use Neon Managed PostgreSQL (`DATABASE_URL` with pooled connection strings).
-3. **Redis:** Use Upstash Managed Redis with REST API connector.
-4. **Serverless Functions:** Express endpoints can run as Vercel Serverless Functions (`/api/*`).
-5. **PDF Generation:** PDFKit runs in pure JavaScript within Vercel execution and memory limits.
+[OpenAPI](docs/openapi.yaml) inventories 53 primary HTTP operations. [Postman](docs/routesphere.postman_collection.json) uses empty credential variables. FastAPI exposes its own OpenAPI behind service authentication. Public shipment tracking is redacted. Customers see only their own shipments, drivers see assigned work, warehouse operators stage cargo, and dispatchers/admins manage assignments. Access JWTs expire after 15 minutes; HttpOnly refresh cookies rotate, and logout revokes the server-side session.
 
----
+Lifecycle: `PENDING → WAREHOUSE_RECEIVED / READY_FOR_DISPATCH → LOADING → DISPATCHED → IN_TRANSIT → OUT_FOR_DELIVERY → DELIVERED`. Assignment can dispatch pending cargo. Delivery requires the assigned driver's signed POD. Cancellation releases unneeded resources. Repeated identical assignment requests return the existing assignment; conflicting assignments return 409. GPS event IDs deduplicate identical events, reject conflicting reuse, retain late events, and do not project impossible jumps or equal/older timestamps over the latest trusted position.
 
-## 📄 Documentation Deliverables
+All seven PDF reports use stored data. Shipping labels contain real Code128/QR symbols. POD reports require actual stored evidence and include its SHA256 digest. CSV output quotes embedded delimiters and neutralizes spreadsheet formulas. Photo/signature uploads accept decoded PNG/JPEG images under 2 MB. Geocoding is an explicit coordinate-entry sandbox, notifications default to in-app, and labels are educational labels without carrier certification.
 
-- **Comprehensive Documentation PDF:** `RouteSphere_Project_Documentation.pdf` (Executive summary, architecture, ER models, screenshots, 15 assessments, RCA, deployment runbook).
-- **OpenAPI Specification:** `docs/openapi.yaml`
-- **Postman Collection:** `docs/routesphere.postman_collection.json`
-- **Incident Root Cause Analysis:** `docs/incident_rca.md`
-- **Environment Template:** `.env.example`
+## Deployment and operations
+
+The Next.js/Express project and separate FastAPI project are deployed on Vercel. Their private environment variables include `DATABASE_URL`, `JWT_SECRET`, `SERVICE_TOKEN`, `OPTIMIZER_SERVICE_URL`, `CORE_API_URL`, `BLOB_READ_WRITE_TOKEN`, `CRON_SECRET` and optional cache/webhook settings. Store credentials through Vercel, never in Git. A private resource was provisioned specifically for RouteSphere on Neon Free, plus private Blob storage. No paid plan was purchased.
+
+Docker Compose defines API, frontend, Python, PostgreSQL, Redis and worker services with persistent volumes and health checks. Local Docker execution was unavailable on the audit machine; see the GitHub Actions container results for actual build evidence. GitHub Actions runs lint, types, audit, Node/Python/PostgreSQL/Redis/browser tests and the production build, then publishes images on successful main pushes. Git deployment configuration is documented separately from observed deployment results.
+
+```sh
+node scripts/backup.js backup backups/private-snapshot.json
+node scripts/backup.js restore backups/private-snapshot.json
+```
+
+Create the backup directory first. Backups contain account and location data: keep them private and encrypted at rest. Restore requires an empty target database and verifies the snapshot digest. Restore drills must target a new database/schema, never the running application.
+
+## Limitations
+
+- Hosted Redis provisioning still requires the Vercel account's marketplace terms flow to complete. The application works with its PostgreSQL outbox and uncached KPI fallback; no hosted Redis success is claimed.
+- Route planning uses nearest-neighbor plus 2-Opt, a fixed road-distance factor and configurable average speed. It is not OR-Tools, traffic-aware navigation, or a proof of global optimality. Infeasible time windows fail explicitly. GPS is simulated.
+- Hobby Cron runs daily. Frequent external notification delivery requires the supplied continuous worker on a suitable host; no paid worker was purchased.
+- Independent human review and account-plan-dependent private branch protection require the repository owner. CI/deployment results are recorded as observed, not assumed.
+- The existing seeded historical deliveries have no fabricated POD certificates; such downloads return 404 until genuine evidence exists.
+
+See [incident analysis](docs/incident_rca.md) and the documentation PDF for the full assessment-by-assessment findings and current evidence.

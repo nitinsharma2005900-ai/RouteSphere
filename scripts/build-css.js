@@ -22,7 +22,7 @@ function getFiles(dir) {
 
 async function build() {
   console.log('Compiling Tailwind v4 CSS...');
-  const baseCss = fs.readFileSync('node_modules/tailwindcss/index.css', 'utf8');
+  const baseCss = fs.readFileSync('node_modules/tailwindcss/index.css', 'utf8') + '\n@theme { --color-slate-950: #101b18; --color-slate-900: #182823; --color-slate-800: #2c3e36; --color-slate-700: #41554c; --color-slate-100: #faf8f0; --color-slate-50: #fffdf7; }';
   
   const compiler = await tw.compile(baseCss, {
     base: process.cwd(),
@@ -38,7 +38,7 @@ async function build() {
       } else {
         try {
           resolvedPath = require.resolve(id, { paths: [baseDir, process.cwd()] });
-        } catch (e) {
+        } catch {
           resolvedPath = path.join(process.cwd(), 'node_modules', id);
         }
       }
@@ -54,7 +54,7 @@ async function build() {
   
   for (const f of files) {
     const content = fs.readFileSync(f, 'utf8');
-    const matches = content.match(/[a-zA-Z0-9_\-\:\/\[\]\.]+/g) || [];
+    const matches = content.match(/[a-zA-Z0-9_\-:/[\].]+/g) || [];
     for (const m of matches) {
       candidates.add(m);
     }
@@ -67,6 +67,12 @@ async function build() {
   leafletCss = leafletCss.replace(/url\(images\//g, 'url(/images/');
   
   const custom = `
+
+:focus-visible { outline: 2px solid #34d399; outline-offset: 3px; }
+button,a,input,select,textarea { transition: background-color 160ms, border-color 160ms, box-shadow 160ms; }
+button { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
 :root {
   --background: #fbfbf9;
   --foreground: #0f172a;

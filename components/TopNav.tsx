@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Navigation, Search, ShieldCheck, Layers, Truck,
   Package, Users, LogOut, Download, Bell, HelpCircle
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { apiFetch } from '@/lib/api';
 import GlobalSearchModal from './GlobalSearchModal';
 
 interface TopNavProps {
@@ -20,7 +22,10 @@ export default function TopNav({ currentRole, title, subtitle }: TopNavProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
-  const handleLogout = () => {
+  const {data:notifications=[],refetch:refreshNotifications}=useQuery<any[]>({queryKey:['notifications'],queryFn:async()=>(await apiFetch('/api/notifications')).json(),refetchInterval:15000});
+  useEffect(()=>{const handler=(event:KeyboardEvent)=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();setSearchOpen(value=>!value);}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[]);
+  const handleLogout = async () => {
+    try { await apiFetch('/api/auth/logout',{method:'POST'}); } catch { return; }
     localStorage.removeItem('routesphere_token');
     localStorage.removeItem('routesphere_user');
     router.push('/login');
@@ -88,38 +93,10 @@ export default function TopNav({ currentRole, title, subtitle }: TopNavProps) {
               <Search className="w-4 h-4" />
             </button>
 
-            {/* Quick Portal Switcher Dropdown / Pills */}
-            <div className="hidden md:flex items-center space-x-1 bg-slate-900/80 p-1 border border-slate-800 rounded-xl text-xs">
-              <Link
-                href="/dashboard/admin"
-                className={`px-2.5 py-1 rounded-lg transition-colors ${currentRole === 'ADMIN' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Admin
-              </Link>
-              <Link
-                href="/dashboard/dispatcher"
-                className={`px-2.5 py-1 rounded-lg transition-colors ${currentRole === 'DISPATCHER' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Dispatch
-              </Link>
-              <Link
-                href="/dashboard/driver"
-                className={`px-2.5 py-1 rounded-lg transition-colors ${currentRole === 'DRIVER' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Driver
-              </Link>
-              <Link
-                href="/dashboard/warehouse"
-                className={`px-2.5 py-1 rounded-lg transition-colors ${currentRole === 'WAREHOUSE' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Warehouse
-              </Link>
-              <Link
-                href="/dashboard/customer"
-                className={`px-2.5 py-1 rounded-lg transition-colors ${currentRole === 'CUSTOMER' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Customer
-              </Link>
+            <Link href="/" className="hidden sm:block text-xs text-slate-300 hover:text-emerald-300">Tracking portal</Link>
+            <div className="relative">
+              <button title="Notifications" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(v=>!v)} className="relative p-2 rounded-xl border border-slate-800 bg-slate-900 text-emerald-300"><Bell className="w-4 h-4"/>{notifications.some(n=>!n.isRead)&&<span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-emerald-400"/>}</button>
+              {notificationsOpen && <div className="absolute right-0 mt-3 w-72 max-h-80 overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-3 shadow-2xl" role="region" aria-label="Notifications panel"><h2 className="font-semibold text-sm mb-2">Notifications</h2>{notifications.length===0?<p className="text-xs text-slate-400">You are up to date.</p>:notifications.map(notification=><button key={notification.id} onClick={async()=>{await apiFetch(`/api/notifications/${notification.id}/read`,{method:'PATCH'});refreshNotifications();}} className={`block w-full text-left p-2 mb-1 rounded-lg text-xs ${notification.isRead?'text-slate-400':'bg-emerald-950 text-emerald-200'}`}><strong>{notification.title}</strong><p className="mt-1">{notification.message}</p></button>)}</div>}
             </div>
 
             {/* Sign Out Button */}
@@ -134,7 +111,7 @@ export default function TopNav({ currentRole, title, subtitle }: TopNavProps) {
         </div>
       </header>
 
-      <GlobalSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+      <GlobalSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} currentRole={currentRole} />
     </>
   );
 }

@@ -1,227 +1,113 @@
-const { describe, test, before, after } = require('node:test');
-const assert = require('node:assert');
-const app = require('../server/index');
+const { test, before, after }=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const path=require('node:path');const crypto=require('node:crypto');
+process.env.NODE_ENV='test';process.env.DATABASE_URL=process.env.TEST_DATABASE_URL || '';
+process.env.BLOB_READ_WRITE_TOKEN='';process.env.BLOB_STORE_ID='';
+process.env.LOCAL_DB_FILE=path.resolve(`test-results/api-${process.pid}.json`);
+process.env.JWT_SECRET=crypto.randomBytes(48).toString('hex');
+process.env.SEED_PASSWORD='RouteSphere_Test_Only_48!';process.env.WEBHOOK_SECRET='test-webhook-secret';
+process.env.OPTIMIZER_SERVICE_URL='http://127.0.0.1:8010';process.env.SERVICE_TOKEN='test-service-token';
+const db=require('../server/db');const request=require('supertest');const app=require('../server/index');
+const tokens={};let vehicle,driver,shipment,delivered,signature;
+const send=(method,url,role,body)=>{const req=request(app)[method]('/api'+url);if(role)req.set('Authorization',`Bearer ${tokens[role]}`);return body===undefined?req:req.send(body);};
+const create=async(extra={})=>{const r=await send('post','/shipments','dispatcher',{recipientName:'Regression consignee',recipientAddress:'100 Test Street, SF 94105',weightKg:10,volumeM3:0.1,packageCount:1,priority:'STANDARD',...extra});assert.equal(r.status,201,r.text);return r.body;};
+before(async()=>{
+ fs.mkdirSync('test-results',{recursive:true});
+ await db.transaction(require('../server/seed'));
+ for(const role of ['admin','dispatcher','driver','warehouse','customer']){const r=await send('post','/auth/login',null,{email:`${role}@routesphere.io`,password:process.env.SEED_PASSWORD});assert.equal(r.status,200,r.text);tokens[role]=r.body.token;}
+ await db.transaction(()=>{const data=db.read();vehicle=data.vehicles.find(v=>v.status==='AVAILABLE'&&!data.shipments.some(s=>s.assignedVehicleId===v.id&&!['DELIVERED','CANCELLED'].includes(s.status)));driver=data.drivers.find(d=>d.userId==='USR-DRIVER-01');data.shipments.forEach(s=>{if(s.assignedDriverId===driver.id){s.status='CANCELLED';}});driver.status='AVAILABLE';driver.activeVehicleId=null;db.write(data);});
+ signature='data:image/png;base64,'+(await require('bwip-js').toBuffer({bcid:'qrcode',text:'synthetic test signature',scale:1})).toString('base64');
+});
+after(async()=>{await require('../server/cache').close();if(db.pool)await db.pool.end();else if(fs.existsSync(process.env.LOCAL_DB_FILE))fs.unlinkSync(process.env.LOCAL_DB_FILE);});
+test('health and versioned API respond',async()=>{assert.equal((await send('get','/health')).status,200);assert.equal((await send('get','/v1/health')).status,200);});
+test('unknown user and wrong password return safe 401',async()=>{for(const email of ['missing@example.test','admin@routesphere.io'])assert.equal((await send('post','/auth/login',null,{email,password:'Admin@123'})).status,401);});
+test('public demo endpoint exposes no privileged credentials',async()=>{const r=await send('get','/auth/demo-accounts');assert.deepEqual(r.body,[]);});
+test('all five roles have authenticated identity and no password hashes',async()=>{for(const role of Object.keys(tokens)){const r=await send('get','/auth/me',role);assert.equal(r.status,200);assert.ok(r.body.role);assert.equal(r.body.passwordHash,undefined);}});
+test('anonymous GPS access and query-string JWT are rejected',async()=>{assert.equal((await send('get','/gps/events')).status,401);assert.equal((await send('post','/gps/ingest',null,{})).status,401);assert.equal((await send('get',`/shipments?token=${tokens.admin}`)).status,401);});
+test('customer cannot access fleet, analytics or internal reports',async()=>{for(const endpoint of ['/fleet/vehicles','/fleet/drivers','/gps/events','/analytics/kpis','/reports/maintenance/pdf','/reports/dispatch-manifest/pdf'])assert.equal((await send('get',endpoint,'customer')).status,403,endpoint);});
+test('public tracking is redacted and unknown tracking returns 404',async()=>{const r=await send('get','/track/RS-2026-TRK-01');assert.equal(r.status,200);assert.equal(r.body.currentLocation,undefined);assert.equal(r.body.recipientName,undefined);assert.equal((await send('get','/track/missing')).status,404);});
+test('shipment server validation rejects empty and negative cargo',async()=>{assert.equal((await send('post','/shipments','dispatcher',{})).status,400);assert.equal((await send('post','/shipments','customer',{})).status,403);assert.equal((await send('post','/shipments','dispatcher',{recipientName:'X',recipientAddress:'Road',weightKg:-1,volumeM3:1})).status,400);});
+test('create, edit, list search, status filter and pagination persist',async()=>{shipment=await create();const r=await send('put',`/shipments/${shipment.id}`,'dispatcher',{description:'Updated persistent order'});assert.equal(r.status,200);assert.equal((await send('get',`/shipments/${shipment.id}`,'admin')).body.description,'Updated persistent order');const list=await send('get',`/shipments?search=${shipment.trackingNumber}&status=PENDING&limit=1`,'dispatcher');assert.equal(list.body.shipments.length,1);assert.equal(list.body.shipments[0].id,shipment.id);});
+test('customer resource ownership applies to detail and all shipment reports',async()=>{await db.transaction(()=>{const data=db.read();const row=data.shipments.find(s=>s.id===shipment.id);row.customerId='OTHER-CUSTOMER';db.write(data);});for(const endpoint of [`/shipments/${shipment.id}`,`/reports/shipment-summary/${shipment.id}/pdf`,`/reports/shipping-label/${shipment.id}/pdf`,`/reports/pod/${shipment.id}/pdf`])assert.equal((await send('get',endpoint,'customer')).status,403);const list=await send('get','/shipments','customer');assert.ok(!list.body.shipments.some(s=>s.id===shipment.id));});
+test('warehouse scan stores staging bay and rejects invalid bay',async()=>{let r=await send('post','/warehouse/scan','warehouse',{barcode:shipment.trackingNumber,bayCode:'B-12',scanType:'INTAKE'});assert.equal(r.status,200);assert.equal(r.body.shipment.stagingBay,'B-12');r=await send('post','/warehouse/scan','warehouse',{barcode:shipment.trackingNumber,bayCode:'invalid',scanType:'INTAKE'});assert.equal(r.status,400);});
+test('status machine rejects arbitrary and unsigned delivered transitions',async()=>{for(const status of ['SOMETHING','DELIVERED'])assert.equal((await send('patch',`/shipments/${shipment.id}/status`,'dispatcher',{status})).status,409);assert.equal((await send('patch',`/shipments/${shipment.id}/status`,'customer',{status:'IN_TRANSIT'})).status,403);});
+test('missing driver, aggregate weight and volume capacity are enforced',async()=>{assert.equal((await send('post','/dispatch/assign','dispatcher',{shipmentId:shipment.id,vehicleId:vehicle.id,driverId:'missing'})).status,404);const heavy=await create({weightKg:vehicle.capacityWeightKg+1});assert.equal((await send('post','/dispatch/assign','dispatcher',{shipmentId:heavy.id,vehicleId:vehicle.id,driverId:driver.id})).status,400);const bulky=await create({volumeM3:vehicle.capacityVolumeM3+1});assert.equal((await send('post','/dispatch/assign','dispatcher',{shipmentId:bulky.id,vehicleId:vehicle.id,driverId:driver.id})).status,400);});
+test('concurrent conflicting assignment has one winner and retries deduplicate',async()=>{const other=(await send('get','/fleet/drivers','admin')).body.find(d=>d.id!==driver.id&&d.status==='AVAILABLE');const a={shipmentId:shipment.id,vehicleId:vehicle.id,driverId:driver.id};const [first,second]=await Promise.all([send('post','/dispatch/assign','dispatcher',a),send('post','/dispatch/assign','dispatcher',{...a,driverId:other.id})]);assert.deepEqual([first.status,second.status].sort(),[200,409]);if(first.status!==200){const r=await send('post','/dispatch/reassign','dispatcher',{shipmentId:shipment.id,newVehicleId:vehicle.id,newDriverId:driver.id});assert.equal(r.status,200);}const retry=await send('post','/dispatch/assign','dispatcher',a);assert.equal(retry.status,200);assert.equal(retry.body.deduplicated,true);});
+test('driver sees only assigned shipments and cannot inspect another shipment',async()=>{const list=await send('get','/shipments','driver');assert.ok(list.body.shipments.length);assert.ok(list.body.shipments.every(s=>s.assignedDriverId===driver.id));const foreign=await create();assert.equal((await send('get',`/shipments/${foreign.id}`,'driver')).status,403);});
+test('active assignment blocks maintenance status and unvalidated reassignment',async()=>{assert.equal((await send('patch',`/fleet/vehicles/${vehicle.id}/status`,'admin',{status:'MAINTENANCE'})).status,409);assert.equal((await send('post','/dispatch/reassign','dispatcher',{shipmentId:shipment.id,newVehicleId:'missing',newDriverId:driver.id})).status,404);});
+test('GPS preserves duplicate and out-of-order events without reverting latest position',async()=>{const t=new Date(Date.now()-60000);const gps={event_id:'reg-gps-1',vehicle_id:vehicle.id,shipment_id:shipment.id,latitude:37.77,longitude:-122.41,speed_kmh:25,timestamp:t.toISOString()};assert.equal((await send('post','/gps/ingest','driver',gps)).status,200);assert.equal((await send('post','/gps/ingest','driver',gps)).body.status,'ACK_DEDUPLICATED');const late=await send('post','/gps/ingest','driver',{...gps,event_id:'reg-gps-late',latitude:37.76,timestamp:new Date(t-10000).toISOString()});assert.equal(late.body.outOfOrder,true);const fleet=await send('get','/fleet/vehicles','driver');assert.equal(fleet.body.find(v=>v.id===vehicle.id).currentLat,37.77);const events=await send('get','/gps/events','driver');assert.equal(events.body.filter(e=>e.event_id==='reg-gps-1').length,1);assert.ok(events.body.some(e=>e.event_id==='reg-gps-late'));});
+test('GPS rejects impossible coordinates, invalid time, event collision and foreign vehicle',async()=>{const gps={event_id:'invalid',vehicle_id:vehicle.id,latitude:999,longitude:0,timestamp:new Date().toISOString()};assert.equal((await send('post','/gps/ingest','driver',gps)).status,422);assert.equal((await send('post','/gps/ingest','driver',{...gps,latitude:0,timestamp:'bad'})).status,422);assert.equal((await send('post','/gps/ingest','driver',{...gps,event_id:'reg-gps-1',latitude:0})).status,409);const foreign=(await send('get','/fleet/vehicles','admin')).body.find(v=>v.id!==vehicle.id);assert.equal((await send('post','/gps/ingest','driver',{...gps,vehicle_id:foreign.id,latitude:0})).status,403);});
+test('GPS teleportation remains in history and does not update projection',async()=>{const r=await send('post','/gps/ingest','driver',{event_id:'reg-teleport',vehicle_id:vehicle.id,latitude:0,longitude:0,timestamp:new Date().toISOString()});assert.equal(r.body.anomaly,true);assert.equal(r.body.latest_position_applied,false);const fleet=await send('get','/fleet/vehicles','driver');assert.equal(fleet.body[0].currentLat,37.77);});
+test('GPS ETA updates from trusted coordinates and late events cannot revert it',async()=>{
+ const before=(await send('get',`/shipments/${shipment.id}`,'admin')).body;assert.equal(before.etaSource,'GPS_HEURISTIC');assert.ok(before.etaUpdatedAt);assert.ok(Number.isFinite(new Date(before.estimatedDelivery).getTime()));
+ const old=await send('post','/gps/ingest','driver',{event_id:'eta-old-event',vehicle_id:vehicle.id,shipment_id:shipment.id,latitude:37.76,longitude:-122.4,timestamp:new Date(Date.now()-7200000).toISOString()});assert.equal(old.body.latest_position_applied,false);
+ const after=(await send('get',`/shipments/${shipment.id}`,'admin')).body;assert.equal(after.estimatedDelivery,before.estimatedDelivery);
+});
+test('delay updates ETA and scopes customer notifications',async()=>{const initial=db.getCollection('notifications').length;let r=await send('post','/dispatch/report-delay','driver',{shipmentId:shipment.id,reason:'Traffic incident',delayMinutes:15});assert.equal(r.status,200);assert.equal(r.body.shipment.isDelayed,true);assert.equal(db.getCollection('notifications').length,initial+1);const alerts=await send('get','/notifications','customer');assert.ok(alerts.body.every(n=>n.userId==='USR-CUSTOMER-01'));r=await send('patch','/notifications/NOTIF-001/read','customer',{});assert.equal(r.status,403);});
+test('POD requires a real image signature and valid coordinates',async()=>{assert.equal((await send('post','/pod/submit','driver',{shipmentId:shipment.id,recipientName:'Signed user',deliveryLat:0,deliveryLng:0})).status,422);assert.equal((await send('get',`/reports/pod/${shipment.id}/pdf`,'admin')).status,404);});
+test('signed POD persists photo, signature, history and releases assignment',async()=>{const r=await send('post','/pod/submit','driver',{shipmentId:shipment.id,recipientName:'Verified synthetic recipient',signatureBase64:signature,photoBase64:signature,deliveryLat:0,deliveryLng:0,notes:'Regression delivery'});assert.equal(r.status,201,r.text);delivered=r.body.pod;assert.equal(delivered.deliveryLat,0);assert.ok(delivered.signatureHash);const file=await send('get',`/files/${delivered.signatureFileId}`,'admin');assert.equal(file.status,200);assert.match(file.headers['content-type'],/image\/png/);assert.equal((await send('get',`/files/${delivered.signatureFileId}`,'customer')).status,403);const detail=await send('get',`/shipments/${shipment.id}`,'admin');assert.equal(detail.body.status,'DELIVERED');assert.ok(detail.body.history.some(h=>h.status==='DELIVERED'));assert.equal((await send('post','/pod/submit','driver',{shipmentId:shipment.id})).status,409);});
+test('all seven PDFs are binary, persist download evidence and reject missing resources',async()=>{await db.transaction(()=>{const plans=db.getCollection('routePlans');plans.push({id:'ROUTE-REPORT-FIXTURE',algorithm_used:'Test fixture, not an optimization run',total_distance_km:1,baseline_distance_km:2,distance_savings_km:1,percentage_savings:50,total_duration_min:5,optimized_stops:[]});db.saveCollection('routePlans',plans);});for(const [name,url] of [['summary',`/reports/shipment-summary/${shipment.id}/pdf`],['label',`/reports/shipping-label/${shipment.id}/pdf`],['manifest','/reports/dispatch-manifest/pdf'],['route','/reports/route-optimization/pdf'],['pod',`/reports/pod/${shipment.id}/pdf`],['maintenance','/reports/maintenance/pdf'],['analytics','/reports/analytics/pdf']]){const r=await send('get',url,'admin');assert.equal(r.status,200,r.text);assert.match(r.headers['content-type'],/application\/pdf/);assert.ok(Buffer.isBuffer(r.body));assert.equal(r.body.subarray(0,5).toString(),'%PDF-');assert.match(r.body.subarray(-100).toString(),/%%EOF/);fs.writeFileSync(`test-results/${name}.pdf`,r.body);}assert.equal((await send('get','/reports/shipment-summary/missing/pdf','admin')).status,404);});
+test('CSV export quotes embedded delimiters, prevents formulas and honors filters',async()=>{const row=await create({recipientName:'=SUM(1,2)',recipientAddress:'Suite "A", Test Road'});const r=await send('get',`/reports/shipments/csv?search=${row.trackingNumber}&status=PENDING`,'admin');assert.equal(r.status,200);assert.ok(r.text.includes('"\'=SUM(1,2)"'));assert.ok(r.text.includes('"Suite ""A"", Test Road"'));assert.equal(r.text.split('\r\n').length,2);});
+test('maintenance validates vehicle, cost and completion status',async()=>{assert.equal((await send('post','/maintenance','admin',{vehicleId:'missing',description:'Oil',cost:1})).status,400);const r=await send('post','/maintenance','admin',{vehicleId:vehicle.id,description:'Inspect brakes',cost:100});assert.equal(r.status,201);assert.equal((await send('patch',`/maintenance/${r.body.id}`,'admin',{status:'COMPLETED'})).body.status,'COMPLETED');assert.equal((await send('post','/maintenance','driver',{})).status,403);});
+test('analytics comes from stored data and finite zero-safe calculations',async()=>{const r=await send('get','/analytics/kpis','admin');assert.equal(r.status,200);assert.equal(r.body.weeklyVolume.length,7);assert.ok(r.body.weeklyVolume.every(v=>v.delivered<=r.body.delivered));assert.ok(Number.isFinite(r.body.onTimeDeliveryRate));});
+test('notification retries persist failures and move to dead letter with controlled recovery',async()=>{process.env.NOTIFICATION_WEBHOOK_URL='http://127.0.0.1:1';for(let i=0;i<5;i++){await db.transaction(()=>{const jobs=db.getCollection('jobs');jobs.forEach(j=>{if(j.status==='RETRY')j.nextAttemptAt=new Date(0).toISOString();});db.saveCollection('jobs',jobs);});assert.equal((await send('post','/jobs/process','admin',{})).status,200);}const jobs=(await send('get','/jobs','admin')).body;const dead=jobs.find(j=>j.status==='DEAD');assert.ok(dead);assert.equal((await send('post',`/jobs/${dead.id}/retry`,'admin',{})).body.status,'PENDING');delete process.env.NOTIFICATION_WEBHOOK_URL;assert.equal((await send('post','/jobs/process','admin',{})).status,200);});
+test('webhook signatures and event idempotency are verified',async()=>{const body={eventId:'webhook-regression-1',type:'SANDBOX_LABEL_CREATED'};assert.equal((await send('post','/webhooks/events',null,body)).status,401);const sig=crypto.createHmac('sha256',process.env.WEBHOOK_SECRET).update(JSON.stringify(body)).digest('hex');const req=()=>request(app).post('/api/webhooks/events').set('X-RouteSphere-Signature',sig).send(body);assert.equal((await req()).status,202);assert.equal((await req()).body.deduplicated,true);});
+test('optimizer timeout/failure returns safe error and no fabricated route',async()=>{const previous=process.env.OPTIMIZER_SERVICE_URL;process.env.OPTIMIZER_SERVICE_URL='http://127.0.0.1:1';const r=await send('post','/routes/optimize','dispatcher',{stops:[]});assert.equal(r.status,503);assert.equal(r.body.total_distance_km,undefined);process.env.OPTIMIZER_SERVICE_URL=previous;});
+test('logout revokes the access token server-side',async()=>{const login=await send('post','/auth/login',null,{email:'customer@routesphere.io',password:process.env.SEED_PASSWORD});const token=login.body.token;assert.equal((await request(app).post('/api/auth/logout').set('Authorization',`Bearer ${token}`)).status,200);assert.equal((await request(app).get('/api/auth/me').set('Authorization',`Bearer ${token}`)).status,401);});
 
-let server;
-let adminToken = '';
-let dispatcherToken = '';
-let driverToken = '';
-
-before(async () => {
-  await new Promise((resolve) => {
-    server = app.listen(5098, resolve);
-  });
-
-  // Log in as Admin
-  const adminRes = await fetch('http://localhost:5098/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'admin@routesphere.io', password: 'RouteSphere@2026' })
-  });
-  const adminData = await adminRes.json();
-  adminToken = adminData.token;
-
-  // Log in as Dispatcher
-  const dispRes = await fetch('http://localhost:5098/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'dispatcher@routesphere.io', password: 'RouteSphere@2026' })
-  });
-  const dispData = await dispRes.json();
-  dispatcherToken = dispData.token;
-
-  // Log in as Driver
-  const drvRes = await fetch('http://localhost:5098/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'driver@routesphere.io', password: 'RouteSphere@2026' })
-  });
-  const drvData = await drvRes.json();
-  driverToken = drvData.token;
+test('refresh cookies rotate, revoke previous access and reject refresh replay',async()=>{
+ const agent=request.agent(app);
+ const login=await agent.post('/api/auth/login').send({email:'customer@routesphere.io',password:process.env.SEED_PASSWORD});assert.equal(login.status,200);
+ const refreshCookie=login.headers['set-cookie'].find(v=>v.startsWith('rs_refresh=')).split(';')[0];
+ const renewed=await agent.post('/api/auth/refresh').send({});assert.equal(renewed.status,200);
+ assert.equal((await request(app).get('/api/auth/me').set('Authorization',`Bearer ${login.body.token}`)).status,401);
+ assert.equal((await agent.get('/api/auth/me')).status,200);
+ assert.equal((await request(app).post('/api/auth/refresh').set('Cookie',refreshCookie).send({})).status,401);
+});
+test('fleet and driver status endpoints validate availability, fuel and enums',async()=>{
+ const ships=(await send('get','/shipments','admin')).body.shipments;
+ const vehicles=(await send('get','/fleet/vehicles','admin')).body;
+ const free=vehicles.find(v=>!ships.some(s=>s.assignedVehicleId===v.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ assert.equal((await send('patch',`/fleet/vehicles/${free.id}/status`,'admin',{status:'AVAILABLE',fuelLevel:200})).status,422);
+ assert.equal((await send('patch',`/fleet/vehicles/${free.id}/status`,'admin',{status:'AVAILABLE',fuelLevel:50})).body.fuelLevel,50);
+ const drivers=(await send('get','/fleet/drivers','admin')).body;
+ const available=drivers.find(d=>!ships.some(s=>s.assignedDriverId===d.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ assert.equal((await send('patch',`/fleet/drivers/${available.id}/status`,'admin',{status:'BAD'})).status,422);
+ assert.equal((await send('patch',`/fleet/drivers/${available.id}/status`,'admin',{status:'OFF_DUTY'})).body.status,'OFF_DUTY');
+ assert.equal((await send('patch',`/fleet/drivers/${available.id}/status`,'admin',{status:'AVAILABLE'})).status,200);
+});
+test('valid reassignment releases old resources and cancellation records history',async()=>{
+ const row=await create();const original={shipmentId:row.id,vehicleId:vehicle.id,driverId:driver.id};
+ assert.equal((await send('post','/dispatch/assign','dispatcher',original)).status,200);
+ const ships=(await send('get','/shipments','admin')).body.shipments;
+ const vehicles=(await send('get','/fleet/vehicles','admin')).body;
+ const replacement=vehicles.find(v=>v.id!==vehicle.id&&v.status==='AVAILABLE'&&!ships.some(s=>s.assignedVehicleId===v.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ const drivers=(await send('get','/fleet/drivers','admin')).body;
+ const replacementDriver=drivers.find(d=>d.id!==driver.id&&d.status==='AVAILABLE'&&!ships.some(s=>s.assignedDriverId===d.id&&!['DELIVERED','CANCELLED'].includes(s.status)));
+ const moved=await send('post','/dispatch/reassign','dispatcher',{shipmentId:row.id,newVehicleId:replacement.id,newDriverId:replacementDriver.id,reason:'Controlled verification'});assert.equal(moved.status,200);
+ assert.equal((await send('get','/fleet/vehicles','admin')).body.find(v=>v.id===vehicle.id).status,'AVAILABLE');
+ assert.equal((await send('delete',`/shipments/${row.id}`,'dispatcher')).status,200);
+ const read=await send('get',`/shipments/${row.id}`,'admin');assert.equal(read.body.status,'CANCELLED');assert.ok(read.body.history.some(h=>h.status==='CANCELLED'));
+});
+test('warehouse loading, driver lifecycle, notification read and manifest boundaries work',async()=>{
+ const row=await create();assert.equal((await send('post','/dispatch/assign','dispatcher',{shipmentId:row.id,vehicleId:vehicle.id,driverId:driver.id})).status,200);
+ const loaded=await send('post','/warehouse/scan','warehouse',{barcode:row.trackingNumber,bayCode:'D-09',scanType:'LOAD_VEHICLE'});assert.equal(loaded.status,200);assert.equal(loaded.body.shipment.status,'IN_TRANSIT');
+ assert.equal((await send('put',`/shipments/${row.id}/status`,'driver',{status:'OUT_FOR_DELIVERY'})).status,200);
+ assert.equal((await send('get',`/reports/dispatch-manifest/${vehicle.id}/pdf`,'dispatcher')).status,200);
+ assert.equal((await send('get','/reports/dispatch-manifest/missing/pdf','dispatcher')).status,404);
+ const notices=(await send('get','/notifications','customer')).body;const notice=notices.find(n=>n.userId==='USR-CUSTOMER-01');assert.ok(notice);
+ assert.equal((await send('patch',`/notifications/${notice.id}/read`,'customer',{})).status,200);assert.equal((await send('patch','/notifications/absent/read','customer',{})).status,404);
+ assert.equal((await send('delete',`/shipments/${row.id}`,'dispatcher')).status,200);
+});
+test('malformed JSON and unknown endpoints return safe correlated errors',async()=>{
+ const bad=await request(app).post('/api/auth/login').set('Content-Type','application/json').send('{broken');assert.equal(bad.status,400);assert.ok(bad.headers['x-request-id']);assert.equal(bad.body.error,'Invalid JSON request');
+ assert.equal((await send('get','/does-not-exist','admin')).status,404);
+ assert.equal((await send('get','/routes','dispatcher')).status,200);assert.equal((await send('get','/audit','admin')).status,200);
 });
 
-after((done) => {
-  if (server) server.close(done);
-});
-
-describe('RouteSphere Core Backend API End-to-End Suite', () => {
-  test('Demo Accounts Endpoint returns 5 roles', async () => {
-    const res = await fetch('http://localhost:5098/api/auth/demo-accounts');
-    assert.strictEqual(res.status, 200);
-    const data = await res.json();
-    assert(data.length >= 5);
-    const roles = data.map(d => d.role);
-    assert(roles.includes('ADMIN'));
-    assert(roles.includes('DISPATCHER'));
-    assert(roles.includes('DRIVER'));
-    assert(roles.includes('WAREHOUSE_OPERATOR'));
-    assert(roles.includes('CUSTOMER'));
-  });
-
-  test('Public Tracking Endpoint returns shipment history', async () => {
-    const res = await fetch('http://localhost:5098/api/track/RS-2026-TRK-01');
-    assert.strictEqual(res.status, 200);
-    const data = await res.json();
-    assert.strictEqual(data.trackingNumber, 'RS-2026-TRK-01');
-    assert(data.status);
-    assert(data.history && Array.isArray(data.history));
-  });
-
-  test('Shipment Creation succeeds with valid dispatcher token', async () => {
-    const res = await fetch('http://localhost:5098/api/shipments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${dispatcherToken}`
-      },
-      body: JSON.stringify({
-        recipientName: 'Test Healthcare Clinic',
-        recipientAddress: '789 Wellness Blvd, San Francisco, CA',
-        weightKg: 45,
-        priority: 'EXPEDITED'
-      })
-    });
-    assert.strictEqual(res.status, 201);
-    const data = await res.json();
-    assert(data.trackingNumber.startsWith('RS-2026-TRK-'));
-    assert.strictEqual(data.status, 'PENDING');
-  });
-
-  test('Dispatch Assignment rejects capacity violation (> vehicle capacity)', async () => {
-    // RS-TRK-03 has 2,200kg capacity. Create a 3,500kg shipment.
-    const createRes = await fetch('http://localhost:5098/api/shipments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${dispatcherToken}`
-      },
-      body: JSON.stringify({
-        recipientName: 'Heavy Machinery Plant',
-        recipientAddress: '999 Industrial Rd, Oakland, CA',
-        weightKg: 3500,
-        priority: 'STANDARD'
-      })
-    });
-    const heavyShipment = await createRes.json();
-
-    const assignRes = await fetch('http://localhost:5098/api/dispatch/assign', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${dispatcherToken}`
-      },
-      body: JSON.stringify({
-        shipmentId: heavyShipment.id,
-        vehicleId: 'RS-TRK-03',
-        driverId: 'USR-DRIVER-01'
-      })
-    });
-
-    assert.strictEqual(assignRes.status, 400);
-    const err = await assignRes.json();
-    assert.strictEqual(err.error, 'Capacity Violation');
-  });
-
-  test('Dispatch Assignment succeeds when vehicle has sufficient capacity', async () => {
-    const assignRes = await fetch('http://localhost:5098/api/dispatch/assign', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${dispatcherToken}`
-      },
-      body: JSON.stringify({
-        shipmentId: 'SHP-1002',
-        vehicleId: 'RS-TRK-01',
-        driverId: 'USR-DRIVER-01'
-      })
-    });
-    assert.strictEqual(assignRes.status, 200);
-    const result = await assignRes.json();
-    assert.strictEqual(result.success, true);
-    assert.strictEqual(result.shipment.status, 'DISPATCHED');
-  });
-
-  test('Proof of Delivery (POD) submission transitions shipment to DELIVERED', async () => {
-    const podRes = await fetch('http://localhost:5098/api/pod/submit', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${driverToken}`
-      },
-      body: JSON.stringify({
-        shipmentId: 'SHP-1002',
-        recipientName: 'Carlos Hernandez',
-        notes: 'Handed directly to reception desk',
-        deliveryLat: 37.7749,
-        deliveryLng: -122.4194
-      })
-    });
-    assert.strictEqual(podRes.status, 201);
-    const podData = await podRes.json();
-    assert.strictEqual(podData.success, true);
-    assert.strictEqual(podData.pod.recipientName, 'Carlos Hernandez');
-  });
-
-  // Verify all 7 PDF Reports
-  test('1. Shipment Summary PDF download returns application/pdf', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/shipment-summary/SHP-1001/pdf?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers.get('content-type'), 'application/pdf');
-  });
-
-  test('2. Shipping Label PDF download returns application/pdf', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/shipping-label/SHP-1001/pdf?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers.get('content-type'), 'application/pdf');
-  });
-
-  test('3. Dispatch Manifest PDF download returns application/pdf', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/dispatch-manifest/pdf?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers.get('content-type'), 'application/pdf');
-  });
-
-  test('4. Route Optimization PDF download returns application/pdf', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/route-optimization/pdf?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers.get('content-type'), 'application/pdf');
-  });
-
-  test('5. Proof of Delivery PDF download returns application/pdf', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/pod/SHP-1001/pdf?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers.get('content-type'), 'application/pdf');
-  });
-
-  test('6. Maintenance Report PDF download returns application/pdf', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/maintenance/pdf?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers.get('content-type'), 'application/pdf');
-  });
-
-  test('7. Analytics Audit PDF download returns application/pdf', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/analytics/pdf?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers.get('content-type'), 'application/pdf');
-  });
-
-  test('CSV Export returns text/csv', async () => {
-    const res = await fetch(`http://localhost:5098/api/reports/shipments/csv?token=${adminToken}`);
-    assert.strictEqual(res.status, 200);
-    assert(res.headers.get('content-type').includes('text/csv'));
-  });
-
-  test('GPS Ingestion rejects invalid coordinates', async () => {
-    const res = await fetch('http://localhost:5098/api/gps/ingest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        event_id: 'GPS-TEST-INVALID',
-        vehicle_id: 'RS-TRK-01',
-        latitude: 145.2, // Invalid: > 90
-        longitude: -122.4
-      })
-    });
-    assert.strictEqual(res.status, 422);
-  });
+test('empty route and maintenance reports preserve zero values without sample rows',async()=>{
+ const {PassThrough}=require('node:stream');const Pdf=require('../server/pdfGenerator');
+ async function capture(name,render){const stream=new PassThrough();const chunks=[];stream.on('data',chunk=>chunks.push(chunk));const ended=new Promise(resolve=>stream.on('end',resolve));render(stream);await ended;fs.writeFileSync(`test-results/${name}.pdf`,Buffer.concat(chunks));}
+ await capture('route-zero',stream=>Pdf.generateRouteOptimizationReport({algorithm_used:'ZERO_TEST',total_distance_km:0,baseline_distance_km:0,distance_savings_km:0,percentage_savings:0,total_duration_min:0,total_demand_kg:0,optimized_stops:[]},stream));
+ await capture('maintenance-zero',stream=>Pdf.generateMaintenanceReport([],[],stream));
 });

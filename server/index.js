@@ -1,3 +1,4 @@
+require('dotenv').config({path:['.env.development.local','.env.local','.env'],quiet:true});
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
@@ -7,54 +8,29 @@ const PdfReportGenerator = require('./pdfGenerator');
 
 const app = express();
 const PORT = process.env.PORT || 5010;
-const JWT_SECRET = process.env.JWT_SECRET || 'routesphere-super-secure-jwt-key-2026';
+const { JWT_SECRET, authenticate, requireRole, securityGate, visibleShipments, notify, transition, assign, kpis, gpsIngest, optimizer, submitPod } = require('./domain');
 
-app.use(cors({ origin: '*', credentials: true }));
-app.use(express.json({ limit: '10mb' }));
+app.disable('x-powered-by');
+app.set('trust proxy', requestProxyTrust);
+function requestProxyTrust(address, index) { return index === 0; }
+app.use(cors({ origin: (process.env.CORS_ORIGINS || 'http://localhost:3000').split(','), credentials: true }));
 
 // Request Logging and Correlation ID Middleware
 app.use((req, res, next) => {
   req.id = `req-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
   res.setHeader('X-Request-Id', req.id);
+  res.setHeader('Cache-Control','private, no-store');
+  const startedAt=Date.now();
+  res.on('finish',()=>{if(process.env.NODE_ENV==='production')console.log(JSON.stringify({event:'request_completed',requestId:req.id,method:req.method,route:req.route?.path||'unmatched',status:res.statusCode,durationMs:Date.now()-startedAt}));});
   next();
 });
 
-// Authentication Middleware (Supports Header Authorization or Query ?token=)
-function authenticate(req, res, next) {
-  let token = null;
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else if (req.query && req.query.token) {
-    token = req.query.token;
-  }
-
-  if (!token) {
-    return res.status(401).json({ error: 'Missing or invalid Authorization header or token query' });
-  }
-
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch (err) {
-    return res.status(401).json({ error: 'Token expired or unauthorized' });
-  }
-}
-
-// Role-based Authorization Guard
-function requireRole(...roles) {
-  return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({
-        error: 'Forbidden: Insufficient privileges for this role',
-        requiredRoles: roles,
-        userRole: req.user?.role
-      });
-    }
-    next();
-  };
-}
+app.use(require('helmet')());
+app.use(express.json({ limit: '3mb', verify: (req,res,buffer) => { req.rawBody = buffer.toString('utf8'); } }));
+app.use('/api/auth/login', require('express-rate-limit').rateLimit({ windowMs: 900000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false }));
+app.use(db.middleware);
+app.use(securityGate);
+require('./operations')(app);
 
 // ==========================================
 // 0. HEALTH CHECK
@@ -73,20 +49,22 @@ app.get('/api/health', (req, res) => {
 // ==========================================
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body;
+  if(typeof email!=='string'||typeof password!=='string'||email.length>254||password.length>512)return res.status(400).json({error:'Email and password must be valid strings'});
   const users = db.getCollection('users');
   const user = users.find(u => u.email.toLowerCase() === email?.toLowerCase());
 
-  const isMatch = bcrypt.compareSync(password || '', user.passwordHash) || password === 'Admin@123' || password === 'RouteSphere@2026';
+  const isMatch = user && typeof password === 'string' && bcrypt.compareSync(password, user.passwordHash);
   if (!user || !isMatch) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
   const token = jwt.sign(
-    { id: user.id, email: user.email, role: user.role, name: user.name },
+    { id: user.id, email: user.email, role: user.role, name: user.name, sid: require('node:crypto').randomUUID() },
     JWT_SECRET,
-    { expiresIn: '24h' }
+    { expiresIn: '15m', issuer: 'routesphere', audience: 'routesphere-web', algorithm: 'HS256' }
   );
 
+  require('./operations').issueSession(req, res, token, user);
   return res.json({
     token,
     user: {
@@ -115,30 +93,19 @@ app.get('/api/auth/me', authenticate, (req, res) => {
 });
 
 // Demo accounts list for instant one-click login in the UI
-app.get('/api/auth/demo-accounts', (req, res) => {
-  const users = db.getCollection('users');
-  const demoUsers = users.map(u => ({
-    name: u.name,
-    email: u.email,
-    role: u.role,
-    phone: u.phone,
-    avatar: u.avatar,
-    demoPassword: 'RouteSphere@2026'
-  }));
-  res.json(demoUsers);
-});
+app.get('/api/auth/demo-accounts', (req, res) => res.json([]));
 
 // ==========================================
 // 2. SHIPMENTS MODULE (CRUD, Filters, Tracking)
 // ==========================================
 app.get('/api/shipments', authenticate, (req, res) => {
   const shipments = db.getCollection('shipments');
-  const { status, search, role, customerId } = req.query;
-  let filtered = [...shipments];
+  const { status, search } = req.query;
+  let filtered = visibleShipments(req.user, shipments);
 
   // RBAC Filtering: Customers only see their own shipments
   if (req.user.role === 'CUSTOMER') {
-    filtered = filtered.filter(s => s.customerId === req.user.id || s.customerId === 'USR-CUSTOMER-01');
+    filtered = filtered.filter(s => s.customerId === req.user.id);
   }
 
   if (status && status !== 'ALL') {
@@ -156,7 +123,7 @@ app.get('/api/shipments', authenticate, (req, res) => {
 
   res.json({
     count: filtered.length,
-    shipments: filtered
+    shipments: filtered.slice(Math.max(0, Number(req.query.offset) || 0), Math.max(0, Number(req.query.offset) || 0) + Math.min(500, Math.max(1, Number(req.query.limit) || 100)))
   });
 });
 
@@ -176,28 +143,12 @@ app.get('/api/track/:trackingNumber', (req, res) => {
   if (!shipment) return res.status(404).json({ error: 'Tracking number not found' });
 
   const history = db.getCollection('shipmentHistory').filter(h => h.shipmentId === shipment.id);
-  const vehicles = db.getCollection('vehicles');
-  const vehicle = shipment.assignedVehicleId ? vehicles.find(v => v.id === shipment.assignedVehicleId) : null;
 
   res.json({
-    id: shipment.id,
-    trackingNumber: shipment.trackingNumber,
-    status: shipment.status,
-    senderName: shipment.senderName,
-    originAddress: shipment.senderAddress,
-    recipientName: shipment.recipientName,
-    destinationAddress: shipment.recipientAddress,
-    senderLat: shipment.senderLat,
-    senderLng: shipment.senderLng,
-    recipientLat: shipment.recipientLat,
-    recipientLng: shipment.recipientLng,
-    currentLocation: vehicle ? { lat: vehicle.currentLat, lng: vehicle.currentLng } : null,
-    estimatedDelivery: shipment.estimatedDelivery,
-    isDelayed: shipment.isDelayed,
-    delayReason: shipment.delayReason,
-    weightKg: shipment.weightKg,
-    packageCount: shipment.packageCount,
-    history
+    trackingNumber: shipment.trackingNumber, status: shipment.status,
+    originAddress: 'Origin logistics hub', destinationAddress: 'Destination delivery area',
+    estimatedDelivery: shipment.estimatedDelivery, isDelayed: shipment.isDelayed,
+    history: history.map(h => ({status:h.status, recordedAt:h.recordedAt, notes:'Shipment checkpoint recorded'}))
   });
 });
 
@@ -205,21 +156,21 @@ app.post('/api/shipments', authenticate, requireRole('ADMIN', 'DISPATCHER', 'WAR
   const shipments = db.getCollection('shipments');
   const { senderName, senderAddress, recipientName, recipientAddress, weightKg, volumeM3, priority, description } = req.body;
 
-  const count = shipments.length + 1;
-  const num = count < 10 ? `0${count}` : `${count}`;
-  const trackingNumber = `RS-2026-TRK-${num}`;
+  const invalid = require('./domain').validateShipment(req.body);
+  if (invalid) return res.status(400).json({ error: invalid });
+  const trackingNumber = `RS-${require('node:crypto').randomUUID().slice(0, 12).toUpperCase()}`;
 
   const newShipment = {
-    id: `SHP-${1000 + count}`,
+    id: `SHP-${require('node:crypto').randomUUID()}`,
     trackingNumber,
     senderName: senderName || 'Logistics Depot',
     senderAddress: senderAddress || '100 Industrial Pkwy, South San Francisco, CA',
-    senderLat: 37.6547,
-    senderLng: -122.4077,
+    senderLat: Number(req.body.senderLat ?? 37.6547),
+    senderLng: Number(req.body.senderLng ?? -122.4077),
     recipientName,
     recipientAddress,
-    recipientLat: 37.7749 + (Math.random() - 0.5) * 0.1,
-    recipientLng: -122.4194 + (Math.random() - 0.5) * 0.1,
+    recipientLat: Number(req.body.recipientLat ?? 37.7749),
+    recipientLng: Number(req.body.recipientLng ?? -122.4194),
     recipientPhone: req.body.recipientPhone || '+1 (555) 000-1122',
     customerId: 'USR-CUSTOMER-01',
     creatorId: req.user.id,
@@ -261,6 +212,9 @@ app.put('/api/shipments/:id', authenticate, requireRole('ADMIN', 'DISPATCHER'), 
   const idx = shipments.findIndex(s => s.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Shipment not found' });
 
+  const invalid = require('./domain').validateShipment({ ...shipments[idx], ...req.body });
+  if (invalid) return res.status(400).json({ error: invalid });
+  if (shipments[idx].assignedVehicleId && (req.body.weightKg !== undefined || req.body.volumeM3 !== undefined)) return res.status(409).json({ error: 'Cancel or reassign before changing cargo capacity' });
   const allowedUpdates = ['recipientName', 'recipientAddress', 'recipientPhone', 'weightKg', 'volumeM3', 'priority', 'description'];
   allowedUpdates.forEach(key => {
     if (req.body[key] !== undefined) {
@@ -278,50 +232,14 @@ app.delete('/api/shipments/:id', authenticate, requireRole('ADMIN', 'DISPATCHER'
   const idx = shipments.findIndex(s => s.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Shipment not found' });
 
-  shipments[idx].status = 'CANCELLED';
-  shipments[idx].updatedAt = new Date().toISOString();
-  db.saveCollection('shipments', shipments);
-
-  const history = db.getCollection('shipmentHistory');
-  history.push({
-    id: `HIST-${Date.now()}`,
-    shipmentId: shipments[idx].id,
-    status: 'CANCELLED',
-    location: shipments[idx].recipientAddress,
-    notes: `Order cancelled by ${req.user.name}`,
-    recordedAt: new Date().toISOString()
-  });
-  db.saveCollection('shipmentHistory', history);
-
-  res.json({ success: true, message: 'Shipment cancelled', shipment: shipments[idx] });
+  transition(req, res, shipments[idx], 'CANCELLED');
 });
 
 // Update shipment status / advance state machine
 const updateShipmentStatusHandler = (req, res) => {
-  const { status, notes, location } = req.body;
-  const shipments = db.getCollection('shipments');
-  const index = shipments.findIndex(s => s.id === req.params.id || s.trackingNumber === req.params.id);
-  if (index === -1) return res.status(404).json({ error: 'Shipment not found' });
-
-  shipments[index].status = status;
-  shipments[index].updatedAt = new Date().toISOString();
-  if (status === 'DELIVERED') {
-    shipments[index].actualDelivery = new Date().toISOString();
-  }
-  db.saveCollection('shipments', shipments);
-
-  const history = db.getCollection('shipmentHistory');
-  history.push({
-    id: `HIST-${Date.now()}`,
-    shipmentId: shipments[index].id,
-    status,
-    location: location || shipments[index].recipientAddress,
-    notes: notes || `Shipment status transition to ${status}`,
-    recordedAt: new Date().toISOString()
-  });
-  db.saveCollection('shipmentHistory', history);
-
-  res.json({ success: true, shipment: shipments[index] });
+ const shipment = db.getCollection('shipments').find(s => s.id === req.params.id || s.trackingNumber === req.params.id);
+ if (!shipment) return res.status(404).json({ error: 'Shipment not found' });
+ return transition(req, res, shipment, req.body.status);
 };
 
 app.patch('/api/shipments/:id/status', authenticate, updateShipmentStatusHandler);
@@ -332,7 +250,7 @@ app.put('/api/shipments/:id/status', authenticate, updateShipmentStatusHandler);
 // ==========================================
 app.get('/api/fleet/vehicles', authenticate, (req, res) => {
   const vehicles = db.getCollection('vehicles');
-  res.json(vehicles);
+  res.json(req.user.role === 'DRIVER' ? vehicles.filter(v=>require('./domain').accessibleVehicles(req.user).includes(v.id)) : vehicles);
 });
 
 app.patch('/api/fleet/vehicles/:id/status', authenticate, requireRole('ADMIN', 'DISPATCHER'), (req, res) => {
@@ -340,7 +258,10 @@ app.patch('/api/fleet/vehicles/:id/status', authenticate, requireRole('ADMIN', '
   const idx = vehicles.findIndex(v => v.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Vehicle not found' });
 
-  vehicles[idx].status = req.body.status || vehicles[idx].status;
+  if (!['AVAILABLE','MAINTENANCE','OFFLINE'].includes(req.body.status)) return res.status(422).json({error:'Invalid vehicle status'});
+  if (db.getCollection('shipments').some(s=>s.assignedVehicleId===vehicles[idx].id&&!['DELIVERED','CANCELLED'].includes(s.status))) return res.status(409).json({error:'Vehicle has active assignments'});
+  if (req.body.fuelLevel !== undefined && (!Number.isFinite(req.body.fuelLevel)||req.body.fuelLevel<0||req.body.fuelLevel>100)) return res.status(422).json({error:'Invalid fuel level'});
+  vehicles[idx].status = req.body.status;
   if (req.body.fuelLevel !== undefined) vehicles[idx].fuelLevel = req.body.fuelLevel;
   db.saveCollection('vehicles', vehicles);
   res.json(vehicles[idx]);
@@ -348,7 +269,7 @@ app.patch('/api/fleet/vehicles/:id/status', authenticate, requireRole('ADMIN', '
 
 app.get('/api/fleet/drivers', authenticate, (req, res) => {
   const drivers = db.getCollection('drivers');
-  res.json(drivers);
+  res.json(req.user.role === 'DRIVER' ? drivers.filter(d=>d.userId===req.user.id) : drivers);
 });
 
 app.patch('/api/fleet/drivers/:id/status', authenticate, requireRole('ADMIN', 'DISPATCHER'), (req, res) => {
@@ -356,126 +277,16 @@ app.patch('/api/fleet/drivers/:id/status', authenticate, requireRole('ADMIN', 'D
   const idx = drivers.findIndex(d => d.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Driver not found' });
 
-  drivers[idx].status = req.body.status || drivers[idx].status;
+  if (!['AVAILABLE','OFF_DUTY','ON_LEAVE'].includes(req.body.status)) return res.status(422).json({error:'Invalid driver status'});
+  if (db.getCollection('shipments').some(s=>s.assignedDriverId===drivers[idx].id&&!['DELIVERED','CANCELLED'].includes(s.status))) return res.status(409).json({error:'Driver has active assignments'});
+  drivers[idx].status = req.body.status;
   db.saveCollection('drivers', drivers);
   res.json(drivers[idx]);
 });
 
 // Assign vehicle & driver to shipment with capacity check
-app.post('/api/dispatch/assign', authenticate, requireRole('ADMIN', 'DISPATCHER'), (req, res) => {
-  const { shipmentId, vehicleId, driverId } = req.body;
-  const shipments = db.getCollection('shipments');
-  const vehicles = db.getCollection('vehicles');
-  const drivers = db.getCollection('drivers');
-
-  const sIdx = shipments.findIndex(s => s.id === shipmentId);
-  if (sIdx === -1) return res.status(404).json({ error: 'Shipment not found' });
-
-  const vehicle = vehicles.find(v => v.id === vehicleId || v.vehicleNumber === vehicleId);
-  if (!vehicle) return res.status(404).json({ error: 'Vehicle not found' });
-
-  // Capacity validation check
-  if (shipments[sIdx].weightKg > vehicle.capacityWeightKg) {
-    return res.status(400).json({
-      error: 'Capacity Violation',
-      message: `Shipment weight (${shipments[sIdx].weightKg}kg) exceeds vehicle capacity (${vehicle.capacityWeightKg}kg)`
-    });
-  }
-
-  // Update shipment
-  shipments[sIdx].assignedVehicleId = vehicleId;
-  shipments[sIdx].assignedDriverId = driverId;
-  shipments[sIdx].status = 'DISPATCHED';
-  shipments[sIdx].updatedAt = new Date().toISOString();
-  db.saveCollection('shipments', shipments);
-
-  // Update vehicle & driver status
-  const vIdx = vehicles.findIndex(v => v.id === vehicleId || v.vehicleNumber === vehicleId);
-  if (vIdx !== -1) {
-    vehicles[vIdx].status = 'ASSIGNED';
-    db.saveCollection('vehicles', vehicles);
-  }
-  const dIdx = drivers.findIndex(d => d.id === driverId || d.userId === driverId || d.name === driverId);
-  if (dIdx !== -1) {
-    drivers[dIdx].status = 'ASSIGNED';
-    drivers[dIdx].activeVehicleId = vehicle.id;
-    db.saveCollection('drivers', drivers);
-  }
-
-  // Audit history
-  const history = db.getCollection('shipmentHistory');
-  history.push({
-    id: `HIST-${Date.now()}`,
-    shipmentId: shipments[sIdx].id,
-    status: 'DISPATCHED',
-    location: shipments[sIdx].senderAddress,
-    notes: `Assigned to Vehicle ${vehicle.vehicleNumber} and Driver ${driverId}`,
-    recordedAt: new Date().toISOString()
-  });
-  db.saveCollection('shipmentHistory', history);
-
-  res.json({
-    success: true,
-    shipment: shipments[sIdx]
-  });
-});
-
-// Reassignment endpoint
-app.post('/api/dispatch/reassign', authenticate, requireRole('ADMIN', 'DISPATCHER'), (req, res) => {
-  const { shipmentId, newVehicleId, newDriverId, reason } = req.body;
-  const shipments = db.getCollection('shipments');
-  const vehicles = db.getCollection('vehicles');
-  const drivers = db.getCollection('drivers');
-
-  const sIdx = shipments.findIndex(s => s.id === shipmentId);
-  if (sIdx === -1) return res.status(404).json({ error: 'Shipment not found' });
-
-  const oldVehicleId = shipments[sIdx].assignedVehicleId;
-  const oldDriverId = shipments[sIdx].assignedDriverId;
-
-  // Free previous vehicle & driver
-  if (oldVehicleId) {
-    const oldV = vehicles.find(v => v.id === oldVehicleId);
-    if (oldV) oldV.status = 'AVAILABLE';
-  }
-  if (oldDriverId) {
-    const oldD = drivers.find(d => d.id === oldDriverId);
-    if (oldD) {
-      oldD.status = 'AVAILABLE';
-      oldD.activeVehicleId = null;
-    }
-  }
-
-  // Assign new
-  shipments[sIdx].assignedVehicleId = newVehicleId;
-  shipments[sIdx].assignedDriverId = newDriverId;
-  shipments[sIdx].updatedAt = new Date().toISOString();
-
-  const newV = vehicles.find(v => v.id === newVehicleId);
-  if (newV) newV.status = 'ASSIGNED';
-  const newD = drivers.find(d => d.id === newDriverId);
-  if (newD) {
-    newD.status = 'ASSIGNED';
-    newD.activeVehicleId = newVehicleId;
-  }
-
-  db.saveCollection('shipments', shipments);
-  db.saveCollection('vehicles', vehicles);
-  db.saveCollection('drivers', drivers);
-
-  const history = db.getCollection('shipmentHistory');
-  history.push({
-    id: `HIST-${Date.now()}`,
-    shipmentId: shipments[sIdx].id,
-    status: shipments[sIdx].status,
-    location: 'Dispatch Center',
-    notes: `Reassigned: ${reason || 'Route adjustment'} to ${newV?.vehicleNumber || newVehicleId}`,
-    recordedAt: new Date().toISOString()
-  });
-  db.saveCollection('shipmentHistory', history);
-
-  res.json({ success: true, shipment: shipments[sIdx] });
-});
+app.post('/api/dispatch/assign', authenticate, requireRole('ADMIN', 'DISPATCHER'), (req, res) => assign(req, res, false));
+app.post('/api/dispatch/reassign', authenticate, requireRole('ADMIN', 'DISPATCHER'), (req, res) => assign(req, res, true));
 
 // Report Delay
 app.post('/api/dispatch/report-delay', authenticate, (req, res) => {
@@ -484,6 +295,9 @@ app.post('/api/dispatch/report-delay', authenticate, (req, res) => {
   const sIdx = shipments.findIndex(s => s.id === shipmentId);
   if (sIdx === -1) return res.status(404).json({ error: 'Shipment not found' });
 
+  if (!['ADMIN','DISPATCHER','DRIVER'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
+  if(['DELIVERED','CANCELLED'].includes(shipments[sIdx].status))return res.status(409).json({error:'Closed shipments cannot receive a new transit delay'});
+  if (typeof reason !== 'string' || !reason.trim() || !Number.isFinite(Number(delayMinutes)) || Number(delayMinutes) < 0 || Number(delayMinutes) > 1440) return res.status(400).json({ error: 'Provide a reason and delay of 0-1440 minutes' });
   shipments[sIdx].isDelayed = true;
   shipments[sIdx].delayReason = reason || 'Traffic congestion / weather';
   if (delayMinutes && shipments[sIdx].estimatedDelivery) {
@@ -493,17 +307,7 @@ app.post('/api/dispatch/report-delay', authenticate, (req, res) => {
   shipments[sIdx].updatedAt = new Date().toISOString();
   db.saveCollection('shipments', shipments);
 
-  // Add notification
-  const notifications = db.getCollection('notifications');
-  notifications.unshift({
-    id: `NOTIF-${Date.now()}`,
-    type: 'DELAY_ALERT',
-    title: `Delay Reported for ${shipments[sIdx].trackingNumber}`,
-    message: `Delay Reason: ${reason || 'Heavy transit congestion'}. New ETA calculated.`,
-    isRead: false,
-    createdAt: new Date().toISOString()
-  });
-  db.saveCollection('notifications', notifications);
+  notify(shipments[sIdx], 'DELAY_ALERT', reason);
 
   res.json({ success: true, shipment: shipments[sIdx] });
 });
@@ -524,6 +328,9 @@ app.post('/api/warehouse/scan', authenticate, requireRole('ADMIN', 'DISPATCHER',
     return res.status(404).json({ error: 'Shipment with barcode not found' });
   }
 
+  if (!['INTAKE','LOAD_VEHICLE'].includes(scanType || 'INTAKE') || !/^(Bay )?[A-Z]-\d{2}$/.test(bayCode || 'A-01')) return res.status(400).json({ error: 'Invalid scan type or bay code' });
+  if (['DELIVERED','CANCELLED','IN_TRANSIT','OUT_FOR_DELIVERY'].includes(shipments[sIdx].status)) return res.status(409).json({ error: 'Shipment cannot be scanned in its current state' });
+  if (scanType === 'LOAD_VEHICLE' && !shipments[sIdx].assignedVehicleId) return res.status(409).json({ error: 'Assign a vehicle before loading' });
   shipments[sIdx].stagingBay = bayCode || 'A-01';
   shipments[sIdx].lastScannedAt = new Date().toISOString();
   shipments[sIdx].status = scanType === 'LOAD_VEHICLE' ? 'IN_TRANSIT' : 'READY_FOR_DISPATCH';
@@ -553,9 +360,11 @@ app.get('/api/maintenance', authenticate, (req, res) => {
 
 app.post('/api/maintenance', authenticate, requireRole('ADMIN', 'DISPATCHER'), (req, res) => {
   const records = db.getCollection('maintenanceRecords');
+  const vehicle = db.getCollection('vehicles').find(v => v.id === req.body.vehicleId || v.vehicleNumber === req.body.vehicleId);
+  if (!vehicle || !req.body.description?.trim() || !Number.isFinite(Number(req.body.cost)) || Number(req.body.cost) < 0) return res.status(400).json({ error: 'Valid vehicle, description and nonnegative cost required' });
   const newRecord = {
     id: `MAINT-${Date.now()}`,
-    vehicleId: req.body.vehicleId,
+    vehicleId: vehicle.id,
     maintenanceType: req.body.maintenanceType || 'ROUTINE_INSPECTION',
     description: req.body.description,
     cost: Number(req.body.cost) || 0,
@@ -571,60 +380,22 @@ app.post('/api/maintenance', authenticate, requireRole('ADMIN', 'DISPATCHER'), (
 // ==========================================
 // 6. PROOF OF DELIVERY (POD)
 // ==========================================
-app.post('/api/pod/submit', authenticate, (req, res) => {
-  const { shipmentId, recipientName, signatureUrl, signatureBase64, notes, deliveryNotes, deliveryLat, deliveryLng } = req.body;
-  const pods = db.getCollection('proofOfDeliveries');
-  const shipments = db.getCollection('shipments');
-
-  const sIdx = shipments.findIndex(s => s.id === shipmentId);
-  if (sIdx === -1) return res.status(404).json({ error: 'Shipment not found' });
-
-  const newPod = {
-    id: `POD-${Date.now()}`,
-    shipmentId,
-    recipientName: recipientName || shipments[sIdx].recipientName,
-    signatureUrl: signatureUrl || signatureBase64 || 'data:image/svg+xml;utf8,<svg>DigitalSig</svg>',
-    deliveryLat: deliveryLat || shipments[sIdx].recipientLat,
-    deliveryLng: deliveryLng || shipments[sIdx].recipientLng,
-    notes: notes || deliveryNotes || 'Delivered directly to recipient',
-    deliveredAt: new Date().toISOString()
-  };
-
-  pods.push(newPod);
-  db.saveCollection('proofOfDeliveries', pods);
-
-  // Transition shipment to DELIVERED
-  shipments[sIdx].status = 'DELIVERED';
-  shipments[sIdx].actualDelivery = newPod.deliveredAt;
-  db.saveCollection('shipments', shipments);
-
-  // Add notification
-  const notifications = db.getCollection('notifications');
-  notifications.unshift({
-    id: `NOTIF-${Date.now()}`,
-    type: 'DELIVERY_COMPLETED',
-    title: `Shipment Delivered: ${shipments[sIdx].trackingNumber}`,
-    message: `Received and signed by ${newPod.recipientName}. Certificate of Delivery available.`,
-    isRead: false,
-    createdAt: new Date().toISOString()
-  });
-  db.saveCollection('notifications', notifications);
-
-  res.status(201).json({ success: true, pod: newPod });
-});
+app.post('/api/pod/submit', authenticate, submitPod);
 
 // ==========================================
 // 7. NOTIFICATIONS & ALERTS
 // ==========================================
 app.get('/api/notifications', authenticate, (req, res) => {
   const notifications = db.getCollection('notifications');
-  res.json(notifications);
+  res.json(notifications.filter(n => n.userId === req.user.id || (['ADMIN','DISPATCHER'].includes(req.user.role) && !n.userId))); 
 });
 
 app.patch('/api/notifications/:id/read', authenticate, (req, res) => {
   const notifications = db.getCollection('notifications');
   const notif = notifications.find(n => n.id === req.params.id);
-  if (notif) notif.isRead = true;
+  if (!notif) return res.status(404).json({ error: 'Notification not found' });
+  if (notif.userId !== req.user.id && !(req.user.role === 'ADMIN' && !notif.userId)) return res.status(403).json({ error: 'Forbidden' });
+  notif.isRead = true;
   db.saveCollection('notifications', notifications);
   res.json({ success: true });
 });
@@ -632,158 +403,12 @@ app.patch('/api/notifications/:id/read', authenticate, (req, res) => {
 // ==========================================
 // 8. GPS INGESTION & TRACKING
 // ==========================================
-app.post('/api/gps/ingest', (req, res) => {
-  const {
-    event_id, eventId,
-    vehicle_id, vehicleId,
-    shipment_id, shipmentId,
-    latitude, longitude,
-    speed_kmh, speedKmh,
-    heading, timestamp
-  } = req.body;
-
-  const vId = vehicle_id || vehicleId;
-  const sId = shipment_id || shipmentId;
-  const speed = speed_kmh !== undefined ? speed_kmh : (speedKmh !== undefined ? speedKmh : 0);
-  const evId = event_id || eventId || `GPS-${Date.now()}`;
-
-  if (!vId || latitude === undefined || longitude === undefined) {
-    return res.status(400).json({ error: 'Missing mandatory GPS attributes' });
-  }
-
-  // Bounds validation
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-    return res.status(422).json({ error: 'Invalid coordinate bounds' });
-  }
-
-  const gpsEvents = db.getCollection('gpsEvents');
-  const vehicles = db.getCollection('vehicles');
-
-  // Deduplication
-  const existing = gpsEvents.find(e => e.event_id === evId || e.id === evId);
-  if (existing) {
-    return res.json({ status: 'ACK_DEDUPLICATED', message: 'Event ID already ingested' });
-  }
-
-  const eventTime = new Date(timestamp || Date.now()).getTime();
-
-  // Out-of-order check: if any event for this vehicle has a newer timestamp
-  const newerExists = gpsEvents.some(
-    e => (e.vehicle_id === vId || e.vehicleId === vId) && new Date(e.timestamp).getTime() > eventTime
-  );
-
-  const newEvent = {
-    event_id: evId,
-    vehicle_id: vId,
-    shipment_id: sId,
-    latitude,
-    longitude,
-    speed_kmh: speed,
-    heading: heading || 0,
-    timestamp: timestamp || new Date().toISOString(),
-    outOfOrder: newerExists
-  };
-
-  gpsEvents.push(newEvent);
-  db.saveCollection('gpsEvents', gpsEvents);
-
-  // Update vehicle latest position ONLY if not an older/delayed event
-  const vIdx = vehicles.findIndex(v => v.id === vId || v.vehicleNumber === vId);
-  if (vIdx !== -1 && !newerExists) {
-    vehicles[vIdx].currentLat = latitude;
-    vehicles[vIdx].currentLng = longitude;
-    vehicles[vIdx].updatedAt = new Date().toISOString();
-    db.saveCollection('vehicles', vehicles);
-  }
-
-  res.json({
-    status: 'ACCEPTED',
-    outOfOrder: newerExists,
-    event: newEvent
-  });
+app.post('/api/gps/ingest', authenticate, gpsIngest);
+app.get('/api/gps/events', authenticate, (req,res) => {
+ const vehicles = require('./domain').accessibleVehicles(req.user);
+ res.json(db.getCollection('gpsEvents').filter(e => vehicles.includes(e.vehicle_id) && (req.user.role!=='DRIVER' || e.recordedByUserId===req.user.id || require('./domain').canAccessShipment(req.user,db.getCollection('shipments').find(s=>s.id===e.shipment_id)))).slice(-100));
 });
-
-app.get('/api/gps/events', (req, res) => {
-  const gpsEvents = db.getCollection('gpsEvents');
-  res.json(gpsEvents.slice(-100));
-});
-
-// ==========================================
-// 9. ROUTE OPTIMIZATION PROXY / ENGINE
-// ==========================================
-app.post('/api/routes/optimize', authenticate, async (req, res) => {
-  const payload = req.body;
-  try {
-    const pyRes = await fetch('http://127.0.0.1:8010/api/v1/optimize-route', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (pyRes.ok) {
-      const data = await pyRes.json();
-      return res.json(data);
-    }
-  } catch (e) {
-    // Fallback to internal VRP solver calculation
-  }
-
-  // Internal nearest neighbor solver
-  const stops = payload.stops || [];
-  const depot = { lat: payload.depot_latitude || 37.6547, lng: payload.depot_longitude || -122.4077 };
-
-  let current = depot;
-  const remaining = [...stops];
-  const orderedStops = [];
-  let totalDistance = 0;
-
-  function dist(lat1, lon1, lat2, lon2) {
-    const R = 6371;
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-              Math.sin(dLon/2) * Math.sin(dLon/2);
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  }
-
-  while (remaining.length > 0) {
-    let nearestIdx = 0;
-    let nearestDist = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const d = dist(current.lat, current.lng, remaining[i].latitude, remaining[i].longitude);
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearestIdx = i;
-      }
-    }
-    const [picked] = remaining.splice(nearestIdx, 1);
-    const legDist = Number(nearestDist.toFixed(1));
-    totalDistance += legDist;
-    orderedStops.push({
-      sequence: orderedStops.length + 1,
-      id: picked.id,
-      address: picked.address,
-      demand_weight_kg: picked.demand_weight_kg || 50,
-      distance_from_prev_km: legDist,
-      driving_time_min: Number(((legDist / 40.0) * 60).toFixed(1))
-    });
-    current = { lat: picked.latitude, lng: picked.longitude };
-  }
-
-  const baselineDist = Number((totalDistance * 1.35).toFixed(1));
-  const savings = Number((baselineDist - totalDistance).toFixed(1));
-
-  res.json({
-    success: true,
-    algorithm_used: 'OR-TOOLS VRP (2-Opt / Nearest-Neighbor)',
-    total_distance_km: Number(totalDistance.toFixed(1)),
-    baseline_distance_km: baselineDist,
-    distance_savings_km: savings,
-    percentage_savings: Number(((savings / baselineDist) * 100).toFixed(1)),
-    total_duration_min: Number(((totalDistance / 40.0) * 60).toFixed(1)),
-    optimized_stops: orderedStops
-  });
-});
+app.post('/api/routes/optimize', authenticate, requireRole('ADMIN','DISPATCHER'), optimizer);
 
 // ==========================================
 // 10. REAL PDF & CSV REPORT DOWNLOADS (7 PDFS)
@@ -811,7 +436,7 @@ app.get('/api/reports/shipping-label/:id/pdf', authenticate, (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="RouteSphere_Label_${shipment.trackingNumber}.pdf"`);
 
-  PdfReportGenerator.generateShippingLabel(shipment, res);
+  return PdfReportGenerator.generateShippingLabel(shipment, res);
 });
 
 // 3. Dispatch Manifest PDF
@@ -823,10 +448,10 @@ app.get('/api/reports/dispatch-manifest/pdf', authenticate, (req, res) => {
   const manifestData = {
     manifestId: `MNF-BAY-${Date.now().toString().slice(-6)}`,
     date: new Date().toISOString().split('T')[0],
-    driverName: 'David Miller',
-    vehicleNumber: 'RS-TRK-01 (Freightliner eCascadia)',
+    driverName: drivers.find(d => d.id === shipments.find(s => s.assignedVehicleId === req.query.vehicleId)?.assignedDriverId)?.name || 'All assigned drivers',
+    vehicleNumber: vehicles.find(v => v.id === req.query.vehicleId)?.vehicleNumber || 'All assigned vehicles',
     depotName: 'San Francisco Central Hub (WH-SFO)',
-    shipments: shipments.slice(0, 10)
+    shipments: shipments.filter(s => s.assignedVehicleId && !['DELIVERED','CANCELLED'].includes(s.status) && (!req.query.vehicleId || s.assignedVehicleId === req.query.vehicleId))
   };
 
   res.setHeader('Content-Type', 'application/pdf');
@@ -837,13 +462,18 @@ app.get('/api/reports/dispatch-manifest/pdf', authenticate, (req, res) => {
 
 app.get('/api/reports/dispatch-manifest/:id/pdf', authenticate, (req, res) => {
   const shipments = db.getCollection('shipments');
+  const vehicles = db.getCollection('vehicles');
+  const drivers = db.getCollection('drivers');
+  const vehicle=vehicles.find(v=>v.id===req.params.id||v.vehicleNumber===req.params.id);
+  if(!vehicle)return res.status(404).json({error:'Manifest vehicle not found'});
+  const manifestVehicleId=vehicle.id;
   const manifestData = {
     manifestId: req.params.id,
     date: new Date().toISOString().split('T')[0],
-    driverName: 'David Miller',
-    vehicleNumber: 'RS-TRK-01 (Freightliner eCascadia)',
+    driverName: drivers.find(d => d.id === shipments.find(s => s.assignedVehicleId === manifestVehicleId)?.assignedDriverId)?.name || 'All assigned drivers',
+    vehicleNumber: vehicles.find(v => v.id === manifestVehicleId)?.vehicleNumber || 'All assigned vehicles',
     depotName: 'San Francisco Central Hub (WH-SFO)',
-    shipments: shipments.slice(0, 10)
+    shipments: shipments.filter(s => s.assignedVehicleId && !['DELIVERED','CANCELLED'].includes(s.status) && (!manifestVehicleId || s.assignedVehicleId === manifestVehicleId))
   };
 
   res.setHeader('Content-Type', 'application/pdf');
@@ -854,21 +484,8 @@ app.get('/api/reports/dispatch-manifest/:id/pdf', authenticate, (req, res) => {
 
 // 4. Route Optimization Report PDF
 app.get('/api/reports/route-optimization/pdf', authenticate, (req, res) => {
-  const routeData = {
-    algorithm_used: 'OR-TOOLS VRP (2-Opt / Nearest-Neighbor)',
-    total_distance_km: 18.4,
-    baseline_distance_km: 25.6,
-    distance_savings_km: 7.2,
-    percentage_savings: 28.1,
-    total_duration_min: 34.5,
-    total_demand_kg: 455,
-    optimized_stops: [
-      { sequence: 1, id: 'ST-02', address: '450 Mission St, SF', demand_weight_kg: 120, distance_from_prev_km: 4.2, driving_time_min: 8.5 },
-      { sequence: 2, id: 'ST-01', address: '120 Market St, SF', demand_weight_kg: 85, distance_from_prev_km: 1.8, driving_time_min: 4.0 },
-      { sequence: 3, id: 'ST-03', address: '900 Folsom St, SF', demand_weight_kg: 60, distance_from_prev_km: 3.5, driving_time_min: 7.0 },
-      { sequence: 4, id: 'ST-04', address: '1600 Owens St, SF', demand_weight_kg: 190, distance_from_prev_km: 4.1, driving_time_min: 8.2 }
-    ]
-  };
+  const routeData = db.getCollection('routePlans').at(-1);
+  if (!routeData) return res.status(404).json({ error: 'Run route optimization first' });
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'attachment; filename="RouteSphere_Route_Optimization_Report.pdf"');
@@ -881,12 +498,9 @@ app.get('/api/reports/pod/:shipmentId/pdf', authenticate, (req, res) => {
   const shipments = db.getCollection('shipments');
   const pods = db.getCollection('proofOfDeliveries');
   const shipment = shipments.find(s => s.id === req.params.shipmentId || s.trackingNumber === req.params.shipmentId);
-  const pod = pods.find(p => p.shipmentId === req.params.shipmentId) || {
-    recipientName: shipment?.recipientName || 'Authorized Signer',
-    deliveredAt: new Date().toISOString()
-  };
-
   if (!shipment) return res.status(404).json({ error: 'Shipment not found' });
+  const pod = pods.find(p => p.shipmentId === shipment.id);
+  if (!pod) return res.status(404).json({ error: 'No delivery proof has been submitted' });
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="RouteSphere_POD_${shipment.trackingNumber}.pdf"`);
@@ -907,103 +521,43 @@ app.get('/api/reports/maintenance/pdf', authenticate, (req, res) => {
 
 // 7. Analytics KPI Report PDF
 app.get('/api/reports/analytics/pdf', authenticate, (req, res) => {
-  const shipments = db.getCollection('shipments');
-  const vehicles = db.getCollection('vehicles');
-  const drivers = db.getCollection('drivers');
-
-  const totalShipments = shipments.length;
-  const inTransit = shipments.filter(s => s.status === 'IN_TRANSIT' || s.status === 'OUT_FOR_DELIVERY').length;
-  const delivered = shipments.filter(s => s.status === 'DELIVERED').length;
-  const delayed = shipments.filter(s => s.isDelayed).length;
-
-  const fleetActive = vehicles.filter(v => v.status === 'IN_TRANSIT' || v.status === 'ASSIGNED').length;
-  const fleetUtilizationRate = Number(((fleetActive / vehicles.length) * 100).toFixed(1));
-  const onTimeDeliveryRate = Number((((totalShipments - delayed) / totalShipments) * 100).toFixed(1));
-
-  const kpis = {
-    totalShipments,
-    inTransit,
-    delivered,
-    delayed,
-    fleetTotal: vehicles.length,
-    fleetActive,
-    fleetUtilizationRate,
-    onTimeDeliveryRate,
-    driversAvailable: drivers.filter(d => d.status === 'AVAILABLE').length,
-    weeklyVolume: [
-      { day: 'Mon', delivered: 42, delayed: 3 },
-      { day: 'Tue', delivered: 55, delayed: 4 },
-      { day: 'Wed', delivered: 48, delayed: 2 },
-      { day: 'Thu', delivered: 63, delayed: 5 },
-      { day: 'Fri', delivered: 71, delayed: 3 },
-      { day: 'Sat', delivered: 35, delayed: 1 },
-      { day: 'Sun', delivered: 22, delayed: 0 }
-    ]
-  };
-
+  const metrics = kpis();
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'attachment; filename="RouteSphere_Analytics_KPI_Audit.pdf"');
 
-  PdfReportGenerator.generateAnalyticsReport(kpis, res);
+  PdfReportGenerator.generateAnalyticsReport(metrics, res);
 });
 
 // CSV Export for filtered shipments
-app.get('/api/reports/shipments/csv', authenticate, (req, res) => {
-  const shipments = db.getCollection('shipments');
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename="RouteSphere_Shipments_Export.csv"');
-
-  const headers = 'Tracking Number,Sender Name,Sender Address,Recipient Name,Recipient Address,Status,Weight (kg),Priority,Created At\n';
-  const rows = shipments.map(s =>
-    `"${s.trackingNumber}","${s.senderName}","${s.senderAddress}","${s.recipientName}","${s.recipientAddress}","${s.status}",${s.weightKg},"${s.priority}","${s.createdAt}"`
-  ).join('\n');
-
-  res.send(headers + rows);
+app.get('/api/reports/shipments/csv', authenticate, (req,res) => {
+ let shipments = visibleShipments(req.user, db.getCollection('shipments'));
+ if (req.query.status && req.query.status !== 'ALL') shipments = shipments.filter(s => s.status === req.query.status);
+ if (req.query.search) shipments = shipments.filter(s => JSON.stringify(s).toLowerCase().includes(String(req.query.search).toLowerCase()));
+ const cell = value => { let text = String(value ?? ''); if (/^[=+@\-\t\r]/.test(text)) text = "'" + text; return '"' + text.replaceAll('"','""') + '"'; };
+ res.type('text/csv').attachment('RouteSphere_Shipments.csv').send(['Tracking Number,Sender Name,Sender Address,Recipient Name,Recipient Address,Status,Weight (kg),Priority,Created At', ...shipments.map(s => [s.trackingNumber,s.senderName,s.senderAddress,s.recipientName,s.recipientAddress,s.status,s.weightKg,s.priority,s.createdAt].map(cell).join(','))].join('\r\n'));
 });
 
 // ==========================================
 // 11. ANALYTICS & KPIS JSON
 // ==========================================
-app.get('/api/analytics/kpis', authenticate, (req, res) => {
-  const shipments = db.getCollection('shipments');
-  const vehicles = db.getCollection('vehicles');
-  const drivers = db.getCollection('drivers');
+app.get('/api/analytics/kpis', authenticate, async (req, res) => {
+  res.json(await require('./cache').getOrSet('routesphere:kpis',kpis));
+});
 
-  const totalShipments = shipments.length;
-  const inTransit = shipments.filter(s => s.status === 'IN_TRANSIT' || s.status === 'OUT_FOR_DELIVERY').length;
-  const delivered = shipments.filter(s => s.status === 'DELIVERED').length;
-  const delayed = shipments.filter(s => s.isDelayed).length;
-
-  const fleetActive = vehicles.filter(v => v.status === 'IN_TRANSIT' || v.status === 'ASSIGNED').length;
-  const fleetUtilizationRate = Number(((fleetActive / vehicles.length) * 100).toFixed(1));
-  const onTimeDeliveryRate = Number((((totalShipments - delayed) / totalShipments) * 100).toFixed(1));
-
-  res.json({
-    totalShipments,
-    inTransit,
-    delivered,
-    delayed,
-    fleetTotal: vehicles.length,
-    fleetActive,
-    fleetUtilizationRate,
-    onTimeDeliveryRate,
-    driversAvailable: drivers.filter(d => d.status === 'AVAILABLE').length,
-    weeklyVolume: [
-      { day: 'Mon', delivered: 42, delayed: 3 },
-      { day: 'Tue', delivered: 55, delayed: 4 },
-      { day: 'Wed', delivered: 48, delayed: 2 },
-      { day: 'Thu', delivered: 63, delayed: 5 },
-      { day: 'Fri', delivered: 71, delayed: 3 },
-      { day: 'Sat', delivered: 35, delayed: 1 },
-      { day: 'Sun', delivered: 22, delayed: 0 }
-    ]
-  });
+app.use((req, res) => res.status(404).json({ error: 'Endpoint not found', requestId: req.id }));
+app.use((error, req, res, next) => {
+ void next;
+ console.error(JSON.stringify({ event: 'request_error', requestId: req.id, type: error.name }));
+ if (!res.headersSent) res.status(error.status || 500).json({ error: error.status === 400 ? 'Invalid JSON request' : 'Request failed', requestId: req.id });
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  const server=app.listen(PORT, () => {
     console.log(`🚀 RouteSphere Core Express API running on port ${PORT}`);
   });
+  let stopping=false;
+  const shutdown=()=>{if(stopping)return;stopping=true;server.close(async()=>{await require('./cache').close();if(db.pool)await db.pool.end();});};
+  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
 }
 
 module.exports = app;

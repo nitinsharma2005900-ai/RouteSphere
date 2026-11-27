@@ -1,0 +1,2 @@
+import {defineConfig,devices} from '@playwright/test';
+export default defineConfig({testDir:'tests',testMatch:'browser.spec.ts',fullyParallel:false,workers:1,expect:{timeout:15000},timeout:60000,retries:0,reporter:[['list'],['json',{outputFile:'artifacts/browser-results.json'}],['html',{open:'never'}]],use:{baseURL:process.env.LIVE_URL||process.env.TEST_BASE_URL||'http://127.0.0.1:3015',screenshot:'only-on-failure',trace:'off'},projects:[{name:'chromium',use:{...devices['Desktop Chrome']}}]});

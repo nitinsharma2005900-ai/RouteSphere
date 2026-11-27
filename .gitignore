@@ -27,3 +27,10 @@ uploads/
 artifacts/private/
 .env.*
 !.env.example
+.tools/
+playwright-report/
+artifacts-audit.tmp.json
+artifacts/container-state.json
+
+.vercel
+.env*

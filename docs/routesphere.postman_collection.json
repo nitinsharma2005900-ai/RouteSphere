@@ -1,145 +1,1219 @@
 {
   "info": {
-    "name": "RouteSphere Logistics Control Tower API Collection",
-    "description": "Complete Postman suite for RouteSphere logistics platform across all 5 user roles and 15 assessments.",
+    "name": "RouteSphere verified API inventory",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://routesphere.vercel.app"
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
   "item": [
     {
-      "name": "01. Auth & Demo Accounts",
-      "item": [
-        {
-          "name": "Get 5 Demo User Accounts",
-          "request": {
-            "method": "GET",
-            "url": "http://localhost:5000/api/auth/demo-accounts"
-          }
+      "name": "GET /api/health",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
         },
-        {
-          "name": "Login as Fleet Admin",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@routesphere.io\",\n  \"password\": \"RouteSphere@2026\"\n}"
-            },
-            "url": "http://localhost:5000/api/auth/login"
-          }
-        },
-        {
-          "name": "Login as Dispatcher",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"dispatcher@routesphere.io\",\n  \"password\": \"RouteSphere@2026\"\n}"
-            },
-            "url": "http://localhost:5000/api/auth/login"
-          }
-        }
-      ]
+        "header": []
+      }
     },
     {
-      "name": "02. Shipments & Tracking",
-      "item": [
-        {
-          "name": "List All Shipments",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
-            "url": "http://localhost:5000/api/shipments"
-          }
+      "name": "POST /api/auth/login",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
         },
-        {
-          "name": "Create Shipment Order",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"recipientName\": \"Genentech Labs\",\n  \"recipientAddress\": \"1 DNA Way, South San Francisco, CA\",\n  \"weightKg\": 65,\n  \"priority\": \"EXPEDITED\"\n}"
-            },
-            "url": "http://localhost:5000/api/shipments"
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
         },
-        {
-          "name": "Public Consignee Tracking",
-          "request": {
-            "method": "GET",
-            "url": "http://localhost:5000/api/track/RS-2026-TRK-01"
-          }
+        "auth": {
+          "type": "noauth"
         }
-      ]
+      }
     },
     {
-      "name": "03. Dispatch & VRP Optimization",
-      "item": [
-        {
-          "name": "Run Python VRP Optimization",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"depot_latitude\": 37.6547,\n  \"depot_longitude\": -122.4077,\n  \"stops\": [\n    {\"id\": \"ST-01\", \"address\": \"120 Market St, SF\", \"latitude\": 37.7936, \"longitude\": -122.3962, \"demand_weight_kg\": 85},\n    {\"id\": \"ST-02\", \"address\": \"450 Mission St, SF\", \"latitude\": 37.7903, \"longitude\": -122.3995, \"demand_weight_kg\": 120}\n  ]\n}"
-            },
-            "url": "http://localhost:5000/api/routes/optimize"
-          }
+      "name": "GET /api/auth/me",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "me"
+          ]
         },
-        {
-          "name": "Assign Vehicle & Driver",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"shipmentId\": \"SHP-1001\",\n  \"vehicleId\": \"RS-TRK-01\",\n  \"driverId\": \"David Miller\"\n}"
-            },
-            "url": "http://localhost:5000/api/dispatch/assign"
-          }
-        }
-      ]
+        "header": []
+      }
     },
     {
-      "name": "04. GPS Telemetry Stream",
-      "item": [
-        {
-          "name": "Ingest GPS Event",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"event_id\": \"GPS-TEST-001\",\n  \"vehicle_id\": \"RS-TRK-01\",\n  \"latitude\": 37.7749,\n  \"longitude\": -122.4194,\n  \"speed_kmh\": 42.5,\n  \"timestamp\": \"2026-11-27T12:00:00Z\"\n}"
-            },
-            "url": "http://localhost:5000/api/gps/ingest"
-          }
-        }
-      ]
+      "name": "GET /api/auth/demo-accounts",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/demo-accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "demo-accounts"
+          ]
+        },
+        "header": []
+      }
     },
     {
-      "name": "05. Real PDF & CSV Downloads",
-      "item": [
-        { "name": "Shipment Summary PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/shipment-summary/SHP-1001/pdf" } },
-        { "name": "Official Shipping Label PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/shipping-label/SHP-1001/pdf" } },
-        { "name": "Dispatch Manifest PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/dispatch-manifest/pdf" } },
-        { "name": "Route Optimization Audit PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/route-optimization/pdf" } },
-        { "name": "Proof of Delivery Certificate PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/pod/SHP-1001/pdf" } },
-        { "name": "Fleet Maintenance PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/maintenance/pdf" } },
-        { "name": "Analytics Executive Audit PDF", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/analytics/pdf" } },
-        { "name": "Export Shipments CSV", "request": { "method": "GET", "url": "http://localhost:5000/api/reports/shipments/csv" } }
-      ]
+      "name": "GET /api/shipments",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/shipments",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "shipments"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/shipments",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/shipments",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "shipments"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/shipments/{id}",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/shipments/{id}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "shipments",
+            "{id}"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "PUT /api/shipments/{id}",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/shipments/{id}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "shipments",
+            "{id}"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "DELETE /api/shipments/{id}",
+      "request": {
+        "method": "DELETE",
+        "url": {
+          "raw": "{{baseUrl}}/api/shipments/{id}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "shipments",
+            "{id}"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/track/{trackingNumber}",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/track/{trackingNumber}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "track",
+            "{trackingNumber}"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "PATCH /api/shipments/{id}/status",
+      "request": {
+        "method": "PATCH",
+        "url": {
+          "raw": "{{baseUrl}}/api/shipments/{id}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "shipments",
+            "{id}",
+            "status"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "PUT /api/shipments/{id}/status",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/shipments/{id}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "shipments",
+            "{id}",
+            "status"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/fleet/vehicles",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/fleet/vehicles",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "fleet",
+            "vehicles"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "PATCH /api/fleet/vehicles/{id}/status",
+      "request": {
+        "method": "PATCH",
+        "url": {
+          "raw": "{{baseUrl}}/api/fleet/vehicles/{id}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "fleet",
+            "vehicles",
+            "{id}",
+            "status"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/fleet/drivers",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/fleet/drivers",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "fleet",
+            "drivers"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "PATCH /api/fleet/drivers/{id}/status",
+      "request": {
+        "method": "PATCH",
+        "url": {
+          "raw": "{{baseUrl}}/api/fleet/drivers/{id}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "fleet",
+            "drivers",
+            "{id}",
+            "status"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/dispatch/assign",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/dispatch/assign",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "dispatch",
+            "assign"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/dispatch/reassign",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/dispatch/reassign",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "dispatch",
+            "reassign"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/dispatch/report-delay",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/dispatch/report-delay",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "dispatch",
+            "report-delay"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/warehouses",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/warehouses",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "warehouses"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/warehouse/scan",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/warehouse/scan",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "warehouse",
+            "scan"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/maintenance",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/maintenance",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "maintenance"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/maintenance",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/maintenance",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "maintenance"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/pod/submit",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/pod/submit",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "pod",
+            "submit"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/notifications",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/notifications",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "notifications"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "PATCH /api/notifications/{id}/read",
+      "request": {
+        "method": "PATCH",
+        "url": {
+          "raw": "{{baseUrl}}/api/notifications/{id}/read",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "notifications",
+            "{id}",
+            "read"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/gps/ingest",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/gps/ingest",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "gps",
+            "ingest"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/gps/events",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/gps/events",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "gps",
+            "events"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/routes/optimize",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/routes/optimize",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "routes",
+            "optimize"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/reports/shipment-summary/{id}/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/shipment-summary/{id}/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "shipment-summary",
+            "{id}",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/shipping-label/{id}/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/shipping-label/{id}/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "shipping-label",
+            "{id}",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/dispatch-manifest/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/dispatch-manifest/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "dispatch-manifest",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/dispatch-manifest/{id}/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/dispatch-manifest/{id}/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "dispatch-manifest",
+            "{id}",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/route-optimization/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/route-optimization/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "route-optimization",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/pod/{shipmentId}/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/pod/{shipmentId}/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "pod",
+            "{shipmentId}",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/maintenance/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/maintenance/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "maintenance",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/analytics/pdf",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/analytics/pdf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "analytics",
+            "pdf"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/reports/shipments/csv",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/shipments/csv",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reports",
+            "shipments",
+            "csv"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/analytics/kpis",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/analytics/kpis",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analytics",
+            "kpis"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/cron/jobs",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/cron/jobs",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "cron",
+            "jobs"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/auth/refresh",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/refresh",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "refresh"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/auth/logout",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/logout",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "logout"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/ready",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/ready",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "ready"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/eta/calculate",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/eta/calculate",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "eta",
+            "calculate"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/routes",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/routes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "routes"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "GET /api/jobs",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/jobs/process",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs/process",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs",
+            "process"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/jobs/{id}/retry",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs/{id}/retry",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs",
+            "{id}",
+            "retry"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/audit",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/audit",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "audit"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "PATCH /api/maintenance/{id}",
+      "request": {
+        "method": "PATCH",
+        "url": {
+          "raw": "{{baseUrl}}/api/maintenance/{id}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "maintenance",
+            "{id}"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "GET /api/files/{id}",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/files/{id}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "files",
+            "{id}"
+          ]
+        },
+        "header": []
+      }
+    },
+    {
+      "name": "POST /api/webhooks/events",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/webhooks/events",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "webhooks",
+            "events"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST /api/dispatch/detect-delays",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/dispatch/detect-delays",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "dispatch",
+            "detect-delays"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
     }
   ]
 }

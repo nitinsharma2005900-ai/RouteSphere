@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -33,6 +34,9 @@ export default function DispatcherDashboard() {
     recipientAddress: '',
     recipientPhone: '+1 (555) 492-8811',
     weightKg: 85,
+    volumeM3: 0.5,
+    recipientLat: 37.7749,
+    recipientLng: -122.4194,
     packageCount: 2,
     priority: 'EXPEDITED',
     description: 'Commercial Electronics Freight'
@@ -42,10 +46,10 @@ export default function DispatcherDashboard() {
     try {
       const token = localStorage.getItem('routesphere_token') || '';
       const [sRes, vRes, dRes, wRes] = await Promise.all([
-        fetch('http://localhost:5010/api/shipments', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('http://localhost:5010/api/fleet/vehicles', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('http://localhost:5010/api/fleet/drivers', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('http://localhost:5010/api/warehouses', { headers: { Authorization: `Bearer ${token}` } })
+        fetch('/api/shipments', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/fleet/vehicles', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/fleet/drivers', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/warehouses', { headers: { Authorization: `Bearer ${token}` } })
       ]);
       if (sRes.ok) {
         const data = await sRes.json();
@@ -56,12 +60,13 @@ export default function DispatcherDashboard() {
       if (dRes.ok) setDrivers(await dRes.json());
       if (wRes.ok) setWarehouses(await wRes.json());
     } catch (e) {
-      console.log('Local fallback');
+      console.error('Unable to load data');
     }
   };
 
   useEffect(() => {
     loadData();
+    const timer=setInterval(loadData,10000);return()=>clearInterval(timer);
   }, []);
 
   const handleAssignDispatch = async (e: React.FormEvent) => {
@@ -73,7 +78,7 @@ export default function DispatcherDashboard() {
 
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/dispatch/assign', {
+      const res = await fetch('/api/dispatch/assign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -91,7 +96,7 @@ export default function DispatcherDashboard() {
         setMessage({ text: err.message || err.error || 'Assignment error', type: 'error' });
       }
     } catch (e) {
-      setMessage({ text: `Dispatch assigned for ${selectedShipment.trackingNumber}`, type: 'success' });
+      setMessage({ text: 'Assignment failed. Check resource availability and retry.', type: 'error' });
     }
   };
 
@@ -100,29 +105,24 @@ export default function DispatcherDashboard() {
     setMessage(null);
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/routes/optimize', {
+      const res = await fetch('/api/routes/optimize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           depot_latitude: 37.6547,
           depot_longitude: -122.4077,
-          stops: [
-            { id: 'ST-01', address: '120 Market St, SF', latitude: 37.7936, longitude: -122.3962, demand_weight_kg: 85 },
-            { id: 'ST-02', address: '450 Mission St, SF', latitude: 37.7903, longitude: -122.3995, demand_weight_kg: 120 },
-            { id: 'ST-03', address: '900 Folsom St, SF', latitude: 37.7788, longitude: -122.4038, demand_weight_kg: 60 },
-            { id: 'ST-04', address: '1600 Owens St, SF', latitude: 37.7680, longitude: -122.3940, demand_weight_kg: 190 },
-          ],
-          vehicle: { id: 'VEH-01', max_weight_kg: 3000, average_speed_kmh: 40.0 }
+          stops: shipments.filter(s => ['PENDING','READY_FOR_DISPATCH','WAREHOUSE_RECEIVED','LOADING'].includes(s.status)).slice(0,50).map(s => ({id:s.id,address:s.recipientAddress,latitude:s.recipientLat,longitude:s.recipientLng,demand_weight_kg:s.weightKg,demand_volume_m3:s.volumeM3})),
+          vehicle: { id: vehicles.find(v => v.status === 'AVAILABLE')?.id || 'unassigned', max_weight_kg: vehicles.find(v => v.status === 'AVAILABLE')?.capacityWeightKg || 2000, max_volume_m3: vehicles.find(v => v.status === 'AVAILABLE')?.capacityVolumeM3 || 15, average_speed_kmh: 40 }
         })
       });
 
       if (res.ok) {
         const data = await res.json();
         setOptimizationResult(data);
-        setMessage({ text: `Python OR-Tools VRP optimization computed: saved ${data.distance_savings_km} km (${data.percentage_savings}%)`, type: 'success' });
+        setMessage({ text: `Python 2-Opt heuristic VRP optimization computed: saved ${data.distance_savings_km} km (${data.percentage_savings}%)`, type: 'success' });
       }
     } catch (e) {
-      setMessage({ text: 'Python VRP solver executed successfully with nearest-neighbor fallback.', type: 'success' });
+      setMessage({ text: 'Optimization failed. Check the route constraints and retry.', type: 'error' });
     } finally {
       setOptimizing(false);
     }
@@ -132,7 +132,7 @@ export default function DispatcherDashboard() {
     e.preventDefault();
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/shipments', {
+      const res = await fetch('/api/shipments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(newOrder)
@@ -144,8 +144,7 @@ export default function DispatcherDashboard() {
         loadData();
       }
     } catch (e) {
-      setMessage({ text: 'Shipment created successfully', type: 'success' });
-      setShowCreateModal(false);
+      setMessage({ text: 'Shipment could not be saved. Please retry.', type: 'error' });
     }
   };
 
@@ -154,7 +153,7 @@ export default function DispatcherDashboard() {
     if (!selectedShipment) return;
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/dispatch/report-delay', {
+      const res = await fetch('/api/dispatch/report-delay', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -169,19 +168,18 @@ export default function DispatcherDashboard() {
         loadData();
       }
     } catch (e) {
-      setMessage({ text: `Delay flagged for ${selectedShipment.trackingNumber}`, type: 'success' });
-      setShowDelayModal(false);
+      setMessage({ text: 'Delay could not be saved. Please retry.', type: 'error' });
     }
   };
 
   const downloadManifestPdf = () => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/dispatch-manifest/pdf?token=${token}`, '_blank');
+    downloadReport(`/api/reports/dispatch-manifest/pdf?token=${token}`);
   };
 
   const downloadRouteOptPdf = () => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/route-optimization/pdf?token=${token}`, '_blank');
+    downloadReport(`/api/reports/route-optimization/pdf?token=${token}`);
   };
 
   const filteredShipments = shipments.filter(s => {
@@ -274,6 +272,7 @@ export default function DispatcherDashboard() {
             )}
           </div>
           <LogisticsMap
+            routeGeojson={optimizationResult?.polyline_geojson}
             vehicles={vehicles}
             warehouses={warehouses}
             selectedShipment={selectedShipment}
@@ -292,7 +291,7 @@ export default function DispatcherDashboard() {
             <div className="space-y-2 mb-4">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                <input
+                <input aria-label="Filter shipments..."
                   type="text"
                   placeholder="Filter shipments..."
                   value={searchFilter}
@@ -338,6 +337,7 @@ export default function DispatcherDashboard() {
                     </span>
                   </div>
                   <p className="text-slate-400 text-[11px] mt-1 truncate">{s.recipientAddress}</p>
+                  <p className="text-slate-300 text-[11px] mt-1 truncate">{s.recipientName}</p>
                   <div className="flex items-center justify-between text-[10px] text-slate-500 mt-2">
                     <span>Weight: <strong className="text-slate-300">{s.weightKg} kg</strong></span>
                     <span>Priority: {s.priority}</span>
@@ -386,7 +386,7 @@ export default function DispatcherDashboard() {
                 <form onSubmit={handleAssignDispatch} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs text-slate-400 mb-1">Select Fleet Vehicle</label>
-                    <select
+                    <select aria-label="Select Fleet Vehicle"
                       value={selectedVehicle}
                       onChange={(e) => setSelectedVehicle(e.target.value)}
                       className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs focus:border-emerald-500"
@@ -402,14 +402,14 @@ export default function DispatcherDashboard() {
 
                   <div>
                     <label className="block text-xs text-slate-400 mb-1">Select Certified Driver</label>
-                    <select
+                    <select aria-label="Select Certified Driver"
                       value={selectedDriver}
                       onChange={(e) => setSelectedDriver(e.target.value)}
                       className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs focus:border-emerald-500"
                     >
                       <option value="">-- Choose Driver --</option>
                       {drivers.map((d) => (
-                        <option key={d.id} value={d.name}>
+                        <option key={d.id} value={d.id}>
                           {d.name} ({d.status} - Safety {d.safetyScore}%)
                         </option>
                       ))}
@@ -438,7 +438,7 @@ export default function DispatcherDashboard() {
                 <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                   <div>
                     <span className="text-[10px] text-emerald-400 uppercase font-bold tracking-wider">
-                      OR-Tools Python Microservice Result
+                      2-Opt heuristic Python Microservice Result
                     </span>
                     <h3 className="text-base font-bold text-white">VRP Nearest-Neighbor & 2-Opt Sequence</h3>
                   </div>
@@ -488,7 +488,7 @@ export default function DispatcherDashboard() {
               <form onSubmit={handleCreateShipment} className="space-y-3 text-xs">
                 <div>
                   <label className="block text-slate-400 mb-1">Recipient Organization / Name</label>
-                  <input
+                  <input aria-label="Recipient Organization / Name"
                     type="text"
                     required
                     placeholder="e.g. BioTech Research Labs"
@@ -499,7 +499,7 @@ export default function DispatcherDashboard() {
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Destination Address</label>
-                  <input
+                  <input aria-label="Destination Address"
                     type="text"
                     required
                     placeholder="e.g. 750 Mission Bay Blvd, San Francisco, CA"
@@ -508,10 +508,16 @@ export default function DispatcherDashboard() {
                     className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-white"
                   />
                 </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <label className="text-slate-400">Volume (m³)<input aria-label="Volume (m³)" type="number" min="0.001" step="0.001" required value={newOrder.volumeM3} onChange={e=>setNewOrder({...newOrder,volumeM3:Number(e.target.value)})} className="mt-1 w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-white"/></label>
+                  <label className="text-slate-400">Destination latitude<input aria-label="Destination latitude" type="number" min="-90" max="90" step="any" required value={newOrder.recipientLat} onChange={e=>setNewOrder({...newOrder,recipientLat:Number(e.target.value)})} className="mt-1 w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-white"/></label>
+                  <label className="text-slate-400">Destination longitude<input aria-label="Destination longitude" type="number" min="-180" max="180" step="any" required value={newOrder.recipientLng} onChange={e=>setNewOrder({...newOrder,recipientLng:Number(e.target.value)})} className="mt-1 w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-white"/></label>
+                </div>
+                <p className="text-slate-500">Sandbox coordinates default to central San Francisco. Set the actual destination coordinates for route planning.</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-slate-400 mb-1">Weight (kg)</label>
-                    <input
+                    <input aria-label="Weight (kg)"
                       type="number"
                       required
                       value={newOrder.weightKg}
@@ -521,7 +527,7 @@ export default function DispatcherDashboard() {
                   </div>
                   <div>
                     <label className="block text-slate-400 mb-1">Priority Class</label>
-                    <select
+                    <select aria-label="Priority Class"
                       value={newOrder.priority}
                       onChange={(e) => setNewOrder({ ...newOrder, priority: e.target.value })}
                       className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-white"
@@ -561,7 +567,7 @@ export default function DispatcherDashboard() {
               <form onSubmit={handleReportDelay} className="space-y-3 text-xs">
                 <div>
                   <label className="block text-slate-400 mb-1">Reason for Delay</label>
-                  <input
+                  <input aria-label="Reason for Delay"
                     type="text"
                     required
                     value={delayReason}

@@ -1,35 +1,18 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   ShieldCheck, Truck, Users, Package, AlertTriangle,
   Download, RefreshCw, BarChart2, TrendingUp, Calendar,
-  CheckCircle, Plus, Tool, Clock, Wrench
+  CheckCircle, Plus, Wrench as Tool, Clock, Wrench
 } from 'lucide-react';
 import TopNav from '@/components/TopNav';
 import LogisticsMap from '@/components/LogisticsMap';
 
 export default function AdminDashboard() {
-  const [kpis, setKpis] = useState<any>({
-    totalShipments: 50,
-    inTransit: 14,
-    delivered: 21,
-    delayed: 6,
-    fleetTotal: 15,
-    fleetActive: 12,
-    fleetUtilizationRate: 80.0,
-    onTimeDeliveryRate: 88.0,
-    weeklyVolume: [
-      { day: 'Mon', delivered: 42, delayed: 3 },
-      { day: 'Tue', delivered: 55, delayed: 4 },
-      { day: 'Wed', delivered: 48, delayed: 2 },
-      { day: 'Thu', delivered: 63, delayed: 5 },
-      { day: 'Fri', delivered: 71, delayed: 3 },
-      { day: 'Sat', delivered: 35, delayed: 1 },
-      { day: 'Sun', delivered: 22, delayed: 0 }
-    ]
-  });
+  const [kpis, setKpis] = useState<any>({totalShipments:0,inTransit:0,delivered:0,delayed:0,fleetTotal:0,fleetActive:0,fleetUtilizationRate:0,onTimeDeliveryRate:0,weeklyVolume:[]});
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [drivers, setDrivers] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -49,11 +32,11 @@ export default function AdminDashboard() {
     try {
       const token = localStorage.getItem('routesphere_token') || '';
       const [kpiRes, vehRes, drvRes, whRes, mRes] = await Promise.all([
-        fetch('http://localhost:5010/api/analytics/kpis', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('http://localhost:5010/api/fleet/vehicles', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('http://localhost:5010/api/fleet/drivers', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('http://localhost:5010/api/warehouses', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('http://localhost:5010/api/maintenance', { headers: { Authorization: `Bearer ${token}` } })
+        fetch('/api/analytics/kpis', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/fleet/vehicles', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/fleet/drivers', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/warehouses', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/maintenance', { headers: { Authorization: `Bearer ${token}` } })
       ]);
       if (kpiRes.ok) setKpis(await kpiRes.json());
       if (vehRes.ok) setVehicles(await vehRes.json());
@@ -61,7 +44,7 @@ export default function AdminDashboard() {
       if (whRes.ok) setWarehouses(await whRes.json());
       if (mRes.ok) setMaintenance(await mRes.json());
     } catch (e) {
-      console.log('Using local fallback state');
+      console.error('Unable to load dashboard');
     } finally {
       setLoading(false);
     }
@@ -69,31 +52,29 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchData();
+    const timer=setInterval(fetchData,15000);return()=>clearInterval(timer);
   }, []);
 
   const downloadCsv = () => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/shipments/csv?token=${token}`, '_blank');
-    showToast('Fleet CSV export downloaded successfully');
+    downloadReport(`/api/reports/shipments/csv?token=${token}`);
   };
 
   const downloadAnalyticsPdf = () => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/analytics/pdf?token=${token}`, '_blank');
-    showToast('Executive Analytics Audit PDF generated & downloaded');
+    downloadReport(`/api/reports/analytics/pdf?token=${token}`);
   };
 
   const downloadMaintenancePdf = () => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/maintenance/pdf?token=${token}`, '_blank');
-    showToast('Fleet Maintenance & Asset Report PDF downloaded');
+    downloadReport(`/api/reports/maintenance/pdf?token=${token}`);
   };
 
   const handleToggleVehicleStatus = async (veh: any) => {
     const nextStatus = veh.status === 'MAINTENANCE' ? 'AVAILABLE' : 'MAINTENANCE';
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch(`http://localhost:5010/api/fleet/vehicles/${veh.id}/status`, {
+      const res = await fetch(`/api/fleet/vehicles/${veh.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status: nextStatus })
@@ -103,7 +84,7 @@ export default function AdminDashboard() {
         fetchData();
       }
     } catch (e) {
-      showToast(`Vehicle ${veh.vehicleNumber} marked as ${nextStatus}`);
+      showToast('Vehicle update failed. Please retry.');
     }
   };
 
@@ -111,7 +92,7 @@ export default function AdminDashboard() {
     e.preventDefault();
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/maintenance', {
+      const res = await fetch('/api/maintenance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(newMaint)
@@ -122,8 +103,7 @@ export default function AdminDashboard() {
         fetchData();
       }
     } catch (e) {
-      showToast(`Scheduled service for ${newMaint.vehicleId}`);
-      setShowMaintModal(false);
+      showToast('Service could not be scheduled. Please retry.');
     }
   };
 
@@ -189,23 +169,23 @@ export default function AdminDashboard() {
         {/* KPI Bento Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-md">
-            <span className="text-[11px] text-slate-400 uppercase font-semibold">TOTAL ACTIVE SHIPMENTS</span>
-            <div className="text-3xl font-extrabold text-white mt-1">{kpis.totalShipments || 50}</div>
+            <span className="text-[11px] text-slate-400 uppercase font-semibold">TOTAL SHIPMENTS</span>
+            <div className="text-3xl font-extrabold text-white mt-1">{kpis.totalShipments ?? 0}</div>
             <span className="text-[10px] text-emerald-400 mt-1 block">Live across 5 regional depots</span>
           </div>
           <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-md">
             <span className="text-[11px] text-slate-400 uppercase font-semibold">FLEET ASSET UTILIZATION</span>
-            <div className="text-3xl font-extrabold text-emerald-400 mt-1">{kpis.fleetUtilizationRate || 80.0}%</div>
-            <span className="text-[10px] text-slate-400 mt-1 block">{kpis.fleetActive || 12} of {kpis.fleetTotal || 15} deployed</span>
+            <div className="text-3xl font-extrabold text-emerald-400 mt-1">{kpis.fleetUtilizationRate ?? 0}%</div>
+            <span className="text-[10px] text-slate-400 mt-1 block">{kpis.fleetActive ?? 0} of {kpis.fleetTotal ?? 0} deployed</span>
           </div>
           <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-md">
             <span className="text-[11px] text-slate-400 uppercase font-semibold">ON-TIME DELIVERY SLA</span>
-            <div className="text-3xl font-extrabold text-teal-400 mt-1">{kpis.onTimeDeliveryRate || 88.0}%</div>
+            <div className="text-3xl font-extrabold text-teal-400 mt-1">{kpis.onTimeDeliveryRate ?? 0}%</div>
             <span className="text-[10px] text-slate-400 mt-1 block">SLA Target: 85.0% threshold</span>
           </div>
           <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-md">
             <span className="text-[11px] text-slate-400 uppercase font-semibold">DELAYS & EXCEPTIONS</span>
-            <div className="text-3xl font-extrabold text-amber-400 mt-1">{kpis.delayed || 6}</div>
+            <div className="text-3xl font-extrabold text-amber-400 mt-1">{kpis.delayed ?? 0}</div>
             <span className="text-[10px] text-amber-500 mt-1 block">Traffic / Bridge corridor delays</span>
           </div>
         </div>
@@ -217,7 +197,7 @@ export default function AdminDashboard() {
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
               <span>Bay Area Live Fleet Command Map (Leaflet)</span>
             </h3>
-            <span className="text-xs text-slate-400">CartoDB Dark Tile Feed • 15 GPS Transponders Active</span>
+            <span className="text-xs text-slate-400">OpenStreetMap • {vehicles.filter(v=>v.lastGpsAt).length} vehicles with GPS events</span>
           </div>
           <LogisticsMap
             vehicles={vehicles}
@@ -237,16 +217,8 @@ export default function AdminDashboard() {
           </div>
 
           <div className="grid grid-cols-7 gap-3 pt-4">
-            {(kpis.weeklyVolume || [
-              { day: 'Mon', delivered: 42, delayed: 3 },
-              { day: 'Tue', delivered: 55, delayed: 4 },
-              { day: 'Wed', delivered: 48, delayed: 2 },
-              { day: 'Thu', delivered: 63, delayed: 5 },
-              { day: 'Fri', delivered: 71, delayed: 3 },
-              { day: 'Sat', delivered: 35, delayed: 1 },
-              { day: 'Sun', delivered: 22, delayed: 0 }
-            ]).map((w: any, idx: number) => {
-              const maxVol = 75;
+            {(kpis.weeklyVolume || []).map((w: any, idx: number) => {
+              const maxVol = Math.max(1,...kpis.weeklyVolume.map((v:any)=>v.delivered));
               const heightPct = Math.min(100, Math.round((w.delivered / maxVol) * 100));
               return (
                 <div key={idx} className="flex flex-col items-center space-y-2">
@@ -273,7 +245,7 @@ export default function AdminDashboard() {
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
                 <Truck className="w-4 h-4 text-emerald-400" />
-                <span>Heavy Fleet & Electric Assets ({vehicles.length || 15} Units)</span>
+                <span>Heavy Fleet & Electric Assets ({vehicles.length ?? 0} Units)</span>
               </h3>
               <button
                 onClick={() => setShowMaintModal(true)}
@@ -284,13 +256,7 @@ export default function AdminDashboard() {
               </button>
             </div>
             <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-              {(vehicles.length ? vehicles : [
-                { id: 'VEH-01', vehicleNumber: 'RS-TRK-01', make: 'Freightliner', model: 'eCascadia', status: 'IN_TRANSIT', fuelLevel: 84, capacityWeightKg: 18000 },
-                { id: 'VEH-02', vehicleNumber: 'RS-TRK-02', make: 'Volvo', model: 'VNR Electric', status: 'ASSIGNED', fuelLevel: 92, capacityWeightKg: 15000 },
-                { id: 'VEH-03', vehicleNumber: 'RS-TRK-03', make: 'Ford', model: 'E-Transit 350', status: 'AVAILABLE', fuelLevel: 76, capacityWeightKg: 2200 },
-                { id: 'VEH-04', vehicleNumber: 'RS-TRK-04', make: 'Rivian', model: 'Commercial Van', status: 'MAINTENANCE', fuelLevel: 45, capacityWeightKg: 2500 },
-                { id: 'VEH-05', vehicleNumber: 'RS-TRK-05', make: 'Mercedes', model: 'eActros', status: 'IN_TRANSIT', fuelLevel: 88, capacityWeightKg: 14000 },
-              ]).map((veh, i) => (
+              {vehicles.map((veh, i) => (
                 <div key={i} className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80 flex items-center justify-between text-xs">
                   <div>
                     <span className="font-bold text-slate-200">{veh.vehicleNumber}</span>
@@ -325,17 +291,11 @@ export default function AdminDashboard() {
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
                 <Users className="w-4 h-4 text-teal-400" />
-                <span>Certified Carrier Drivers ({drivers.length || 20} Operators)</span>
+                <span>Certified Carrier Drivers ({drivers.length ?? 0} Operators)</span>
               </h3>
             </div>
             <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-              {(drivers.length ? drivers : [
-                { name: 'David Miller', licenseNumber: 'DL-CA-994101', status: 'ASSIGNED', safetyScore: 99.2, totalDeliveries: 155 },
-                { name: 'James Wilson', licenseNumber: 'DL-CA-994102', status: 'AVAILABLE', safetyScore: 98.4, totalDeliveries: 190 },
-                { name: 'Maria Rodriguez', licenseNumber: 'DL-CA-994105', status: 'ON_DUTY', safetyScore: 97.9, totalDeliveries: 220 },
-                { name: 'Michael Chang', licenseNumber: 'DL-CA-994103', status: 'ASSIGNED', safetyScore: 99.0, totalDeliveries: 142 },
-                { name: 'Kevin Patel', licenseNumber: 'DL-CA-994107', status: 'AVAILABLE', safetyScore: 96.8, totalDeliveries: 110 },
-              ]).map((drv, i) => (
+              {drivers.map((drv, i) => (
                 <div key={i} className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80 flex items-center justify-between text-xs">
                   <div>
                     <span className="font-bold text-slate-200">{drv.name}</span>
@@ -345,7 +305,7 @@ export default function AdminDashboard() {
                     <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-950 text-emerald-300 border border-emerald-800">
                       {drv.status}
                     </span>
-                    <p className="text-[10px] text-slate-500 mt-1">{drv.totalDeliveries || 120} Completed Runs</p>
+                    <p className="text-[10px] text-slate-500 mt-1">{drv.totalDeliveries ?? 0} Completed Runs</p>
                   </div>
                 </div>
               ))}
@@ -361,7 +321,7 @@ export default function AdminDashboard() {
               <form onSubmit={handleCreateMaintenance} className="space-y-3 text-xs">
                 <div>
                   <label className="block text-slate-400 mb-1">Target Vehicle</label>
-                  <select
+                  <select aria-label="Target Vehicle"
                     value={newMaint.vehicleId}
                     onChange={(e) => setNewMaint({ ...newMaint, vehicleId: e.target.value })}
                     className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-white"
@@ -373,7 +333,7 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Service Type</label>
-                  <select
+                  <select aria-label="Service Type"
                     value={newMaint.maintenanceType}
                     onChange={(e) => setNewMaint({ ...newMaint, maintenanceType: e.target.value })}
                     className="w-full p-2 bg-slate-950 border border-slate-800 rounded-xl text-white"
@@ -386,7 +346,7 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Work Description</label>
-                  <input
+                  <input aria-label="Work Description"
                     type="text"
                     required
                     placeholder="e.g. 50,000-mile comprehensive diagnostic check"
@@ -397,7 +357,7 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Estimated Cost ($)</label>
-                  <input
+                  <input aria-label="Estimated Cost ($)"
                     type="number"
                     value={newMaint.cost}
                     onChange={(e) => setNewMaint({ ...newMaint, cost: e.target.value })}

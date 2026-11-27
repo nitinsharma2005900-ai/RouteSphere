@@ -1,42 +1,33 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Truck, Navigation, CheckCircle2, Play, Pause, Square,
   Camera, FileText, Download, Phone, MapPin, AlertCircle,
   Clock, Shield, RefreshCw
 } from 'lucide-react';
+import SignatureCapture from '@/components/SignatureCapture';
 import TopNav from '@/components/TopNav';
 import LogisticsMap from '@/components/LogisticsMap';
 
 export default function DriverDashboard() {
   const [driverShipments, setDriverShipments] = useState<any[]>([]);
-  const [activeShipment, setActiveShipment] = useState<any>({
-    id: 'SHP-1002',
-    trackingNumber: 'RS-2026-TRK-02',
-    recipientName: 'Apex Health Systems Hub',
-    recipientAddress: '556 Market Street, Suite 70, San Francisco, CA',
-    recipientPhone: '+1 (555) 789-1007',
-    weightKg: 75,
-    packageCount: 2,
-    status: 'IN_TRANSIT',
-    recipientLat: 37.7895,
-    recipientLng: -122.4012,
-    senderLat: 37.6547,
-    senderLng: -122.4077
-  });
-
+  const [activeShipment, setActiveShipment] = useState<any>(null);
   // GPS Simulator State: 'STOPPED' | 'RUNNING' | 'PAUSED'
-  const [simState, setSimState] = useState<'STOPPED' | 'RUNNING' | 'PAUSED'>('RUNNING');
+  const [simState, setSimState] = useState<'STOPPED' | 'RUNNING' | 'PAUSED'>('STOPPED');
   const [currentCoords, setCurrentCoords] = useState({ lat: 37.7240, lng: -122.4060 });
   const [simSpeed, setSimSpeed] = useState(45.0);
-  const [packetsBroadcasted, setPacketsBroadcasted] = useState(14);
+  const [packetsBroadcasted, setPacketsBroadcasted] = useState(0);
+
+  const coordinatesRef=useRef(currentCoords);
 
   // POD Form State
   const [recipientSignatureName, setRecipientSignatureName] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
-  const [photoUploaded, setPhotoUploaded] = useState(false);
+  const [photoBase64, setPhotoBase64] = useState('');
+  const [signatureBase64, setSignatureBase64] = useState('');
   const [isDelivered, setIsDelivered] = useState(false);
   const [podStatusMessage, setPodStatusMessage] = useState('');
   const [toastMessage, setToastMessage] = useState('');
@@ -49,19 +40,22 @@ export default function DriverDashboard() {
   const loadShipments = async () => {
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/shipments', {
+      const res = await fetch('/api/shipments', {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
         const data = await res.json();
-        const active = (data.shipments || []).slice(0, 5);
+        const active = (data.shipments || []).filter((s: any) => !['DELIVERED','CANCELLED'].includes(s.status));
         setDriverShipments(active);
-        if (active.length > 0 && !activeShipment) {
+        if (active.length > 0) {
           setActiveShipment(active[0]);
+          const fleet=await (await fetch('/api/fleet/vehicles')).json();
+          const vehicle=fleet.find((v:any)=>v.id===active[0].assignedVehicleId);
+          if(vehicle){const coords={lat:vehicle.currentLat,lng:vehicle.currentLng};coordinatesRef.current=coords;setCurrentCoords(coords);}
         }
       }
     } catch (e) {
-      console.log('Local fallback');
+      console.error('Unable to load data');
     }
   };
 
@@ -72,38 +66,21 @@ export default function DriverDashboard() {
   // GPS Simulation Interval
   useEffect(() => {
     let interval: any;
-    if (simState === 'RUNNING') {
-      interval = setInterval(() => {
-        setCurrentCoords(prev => {
-          // Advance incrementally along route toward target
-          const targetLat = activeShipment.recipientLat || 37.7895;
-          const targetLng = activeShipment.recipientLng || -122.4012;
-
-          const stepLat = (targetLat - prev.lat) * 0.05;
-          const stepLng = (targetLng - prev.lng) * 0.05;
-
-          const nextLat = prev.lat + (Math.abs(stepLat) > 0.0001 ? stepLat : 0.0002);
-          const nextLng = prev.lng + (Math.abs(stepLng) > 0.0001 ? stepLng : 0.0001);
-
-          // Broadcast GPS event to backend
-          fetch('http://localhost:5010/api/gps/ingest', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              event_id: `GPS-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-              vehicle_id: 'RS-TRK-01',
-              shipment_id: activeShipment.id,
-              latitude: nextLat,
-              longitude: nextLng,
-              speed_kmh: 42.5,
-              timestamp: new Date().toISOString()
-            })
-          }).catch(() => {});
-
-          setPacketsBroadcasted(p => p + 1);
-          return { lat: nextLat, lng: nextLng };
-        });
-      }, 3000);
+    if (simState === 'RUNNING' && activeShipment) {
+      interval = setInterval(async () => {
+        const previous=coordinatesRef.current;
+        const dlat=(activeShipment.recipientLat??previous.lat)-previous.lat;
+        const dlng=(activeShipment.recipientLng??previous.lng)-previous.lng;
+        const km=Math.hypot(dlat*111,dlng*88);
+        const ratio=km>0?Math.min(1,(42.5/1200)/km):0;
+        const next={lat:previous.lat+dlat*ratio,lng:previous.lng+dlng*ratio};
+        try {
+          const response=await fetch('/api/gps/ingest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_id:crypto.randomUUID(),vehicle_id:activeShipment.assignedVehicleId,shipment_id:activeShipment.id,latitude:next.lat,longitude:next.lng,speed_kmh:42.5,timestamp:new Date().toISOString()})});
+          const result=await response.json();
+          if(result.anomaly)throw new Error('Position flagged for review');
+          coordinatesRef.current=next;setCurrentCoords(next);setPacketsBroadcasted(count=>count+1);
+        } catch {setSimState('PAUSED');showToast('GPS update could not be applied. Stream paused.');}
+      },3000);
     }
     return () => clearInterval(interval);
   }, [simState, activeShipment]);
@@ -131,16 +108,17 @@ export default function DriverDashboard() {
 
   const handleCompleteDelivery = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recipientSignatureName) return;
+    if (!recipientSignatureName || !signatureBase64) { showToast('Recipient name and drawn signature are required'); return; }
 
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/pod/submit', {
+      const res = await fetch('/api/pod/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           shipmentId: activeShipment.id,
           recipientName: recipientSignatureName,
+          signatureBase64, photoBase64: photoBase64 || undefined,
           notes: deliveryNotes || 'Package handed directly to authorized recipient without exceptions',
           deliveryLat: currentCoords.lat,
           deliveryLng: currentCoords.lng
@@ -150,24 +128,26 @@ export default function DriverDashboard() {
       setIsDelivered(true);
       setSimState('STOPPED');
       setPodStatusMessage('Proof of Delivery submitted & validated. Certificate generated.');
-      showToast('POD confirmed! Legal Certificate of Delivery ready.');
+      showToast('POD confirmed! Delivery Certificate of Delivery ready.');
     } catch (e) {
-      setIsDelivered(true);
-      setPodStatusMessage('Proof of Delivery signed successfully.');
+      setIsDelivered(false);
+      showToast('Delivery could not be saved. Please retry.');
     }
   };
 
   const downloadPodPdf = () => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/pod/${activeShipment.id}/pdf?token=${token}`, '_blank');
+    downloadReport(`/api/reports/pod/${activeShipment.id}/pdf?token=${token}`);
   };
+
+  if (!activeShipment) return <div className="min-h-screen"><TopNav currentRole="DRIVER" title="Driver workspace"/><main className="p-8 text-slate-300">No active assigned shipments.<button onClick={loadShipments} className="ml-4 text-emerald-300">Refresh tasks</button></main></div>;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <TopNav
         currentRole="DRIVER"
         title="Driver Cockpit & Live GPS Transmitter"
-        subtitle="David Miller • Assigned Vehicle: RS-TRK-01 (Freightliner eCascadia)"
+        subtitle={`Assigned vehicle: ${activeShipment.assignedVehicleId || "Unassigned"}`}
       />
 
       <main className="flex-1 p-6 max-w-5xl mx-auto w-full space-y-6">
@@ -191,13 +171,14 @@ export default function DriverDashboard() {
             </h2>
           </div>
           <div className="flex items-center space-x-2">
-            <select
+            <select aria-label="Select option"
               value={activeShipment.id}
               onChange={(e) => {
                 const found = driverShipments.find(s => s.id === e.target.value);
                 if (found) {
                   setActiveShipment(found);
                   setIsDelivered(found.status === 'DELIVERED');
+                  setSimState('STOPPED');setRecipientSignatureName('');setDeliveryNotes('');setPhotoBase64('');setSignatureBase64('');setPodStatusMessage('');
                 }
               }}
               className="p-2 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
@@ -323,13 +304,13 @@ export default function DriverDashboard() {
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider">
                   Proof of Delivery (POD) Custody Transition
                 </h3>
-                <span className="text-xs text-emerald-400 font-semibold">Legally Binding Digital Protocol</span>
+                <span className="text-xs text-emerald-400 font-semibold">Recorded signature evidence</span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Recipient Signer Full Name *</label>
-                  <input
+                  <input aria-label="Recipient Signer Full Name *"
                     type="text"
                     required
                     placeholder="e.g. Jordan Martinez"
@@ -340,7 +321,7 @@ export default function DriverDashboard() {
                 </div>
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Delivery Condition & Exceptions</label>
-                  <input
+                  <input aria-label="Delivery Condition & Exceptions"
                     type="text"
                     placeholder="e.g. Received intact at front desk, seal verified"
                     value={deliveryNotes}
@@ -356,30 +337,14 @@ export default function DriverDashboard() {
                   <Camera className="w-5 h-5 text-slate-400 mx-auto" />
                   <span className="text-xs font-semibold text-slate-300 block">Delivery Site Photo Capture</span>
                   <p className="text-[10px] text-slate-500">Capture consignee parcel handoff or loading bay receipt</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPhotoUploaded(true);
-                      showToast('Photo evidence captured & hashed to SHA256');
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                      photoUploaded
-                        ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                        : 'bg-slate-800 text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {photoUploaded ? '✓ Photo Verified (IMG_4901.jpg)' : 'Simulate Photo Capture'}
-                  </button>
+                  <input aria-label="Upload delivery photo" type="file" accept="image/png,image/jpeg" className="w-full text-xs text-slate-300" onChange={async event => {
+                    const file=event.target.files?.[0]; if(!file)return;
+                    if(!['image/png','image/jpeg'].includes(file.type)||file.size>2000000){showToast('Choose a PNG or JPEG under 2 MB');event.target.value='';return;}
+                    const reader=new FileReader();reader.onload=()=>setPhotoBase64(String(reader.result));reader.readAsDataURL(file);
+                  }}/>{photoBase64 && <p className="text-xs text-emerald-300">Photo ready to attach</p>}
                 </div>
 
-                <div className="p-4 bg-slate-950 border border-dashed border-slate-800 rounded-xl text-center space-y-2">
-                  <FileText className="w-5 h-5 text-emerald-400 mx-auto" />
-                  <span className="text-xs font-semibold text-slate-300 block">Digital E-Signature Pad</span>
-                  <p className="text-[10px] font-mono text-emerald-300">
-                    {recipientSignatureName ? `/s/ ${recipientSignatureName}` : '[Signer will stamp electronic signature]'}
-                  </p>
-                  <span className="text-[9px] text-slate-500 block">GPS coordinates & timestamp appended</span>
-                </div>
+                <SignatureCapture key={activeShipment.id} onChange={setSignatureBase64} />
               </div>
 
               <button

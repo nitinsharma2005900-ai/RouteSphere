@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch as fetch, downloadReport } from '@/lib/api';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -19,7 +20,7 @@ export default function CustomerDashboard() {
     setLoading(true);
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch('http://localhost:5010/api/shipments', {
+      const res = await fetch('/api/shipments', {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -30,7 +31,7 @@ export default function CustomerDashboard() {
         }
       }
     } catch (e) {
-      console.log('Local fallback');
+      console.error('Unable to load data');
     } finally {
       setLoading(false);
     }
@@ -39,7 +40,7 @@ export default function CustomerDashboard() {
   const fetchShipmentDetails = async (id: string) => {
     try {
       const token = localStorage.getItem('routesphere_token') || '';
-      const res = await fetch(`http://localhost:5010/api/shipments/${id}`, {
+      const res = await fetch(`/api/shipments/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -57,17 +58,17 @@ export default function CustomerDashboard() {
 
   const downloadShipmentPdf = (id: string) => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/shipment-summary/${id}/pdf?token=${token}`, '_blank');
+    downloadReport(`/api/reports/shipment-summary/${id}/pdf?token=${token}`);
   };
 
   const downloadPodPdf = (id: string) => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/pod/${id}/pdf?token=${token}`, '_blank');
+    downloadReport(`/api/reports/pod/${id}/pdf?token=${token}`);
   };
 
   const downloadLabelPdf = (id: string) => {
     const token = localStorage.getItem('routesphere_token') || '';
-    window.open(`http://localhost:5010/api/reports/shipping-label/${id}/pdf?token=${token}`, '_blank');
+    downloadReport(`/api/reports/shipping-label/${id}/pdf?token=${token}`);
   };
 
   const filtered = shipments.filter(s =>
@@ -112,7 +113,7 @@ export default function CustomerDashboard() {
 
             <div className="relative mb-3">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
+              <input aria-label="Search orders..."
                 type="text"
                 placeholder="Search orders..."
                 value={searchQuery}
@@ -224,10 +225,7 @@ export default function CustomerDashboard() {
                     Verified Custody Milestones & Chain of Custody
                   </span>
                   <div className="space-y-3">
-                    {(selectedShipment.history || [
-                      { status: 'PENDING', notes: 'Order created in portal', recordedAt: selectedShipment.createdAt },
-                      { status: selectedShipment.status, notes: 'Current verified checkpoint', recordedAt: selectedShipment.updatedAt }
-                    ]).map((h: any, i: number) => (
+                    {(selectedShipment.history || []).map((h: any, i: number) => (
                       <div key={i} className="flex items-start space-x-3 text-xs">
                         <div className="w-2.5 h-2.5 mt-1 rounded-full bg-emerald-400 flex-shrink-0"></div>
                         <div>
