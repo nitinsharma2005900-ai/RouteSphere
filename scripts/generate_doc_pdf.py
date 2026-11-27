@@ -111,6 +111,7 @@ table(rows,[90,110,290]);story.append(Spacer(1,12))
 add('Security scan','Label');add(str(load('artifacts/secret-scan.json',{})))
 add('GitHub Actions','Label');add(json.dumps(ci,indent=2) if ci else 'CI evidence was not available at report generation. No success is assumed.','SmallCopy')
 add('Limits of the evidence','Label');add('These results establish the exercised success and failure paths. They do not certify every possible input, device, load condition or third-party outage. Historical failed runs remain in GitHub/Vercel history; only the final observed state is reported here.')
+add('Route correctness/performance sample','Label');add(json.dumps(load('artifacts/route-benchmark.json',{})),'SmallCopy')
 
 page();title('06 / Live workflow evidence')
 table([['Workflow / check','Observed result']]+[[item['name'],item['status']] for item in live.get('checks',[])],[365,125])

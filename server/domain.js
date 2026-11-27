@@ -206,7 +206,7 @@ async function pythonCall(path, payload) {
 async function optimizer(req,res) {
   try {
     const result = await pythonCall('/api/v1/optimize-route',req.body);
-    const plan = {...result,id:id('ROUTE'),createdAt:now(),baseline_distance_km:result.original_distance_km,total_demand_kg:(req.body.stops||[]).reduce((n,s)=>n+(s.demand_weight_kg||0),0)};
+    const plan = {...result,id:id('ROUTE'),createdAt:now(),baseline_distance_km:result.original_distance_km,total_demand_kg:result.optimized_stops.reduce((n,s)=>n+(s.demand_weight_kg||0),0),vehicle_capacity_kg:req.body.vehicle?.max_weight_kg??2000};
     const plans=db.getCollection('routePlans'); plans.push(plan); db.saveCollection('routePlans',plans);
     res.json(plan);
   } catch(e) { res.status(e.status||503).json({error:e.status===422?e.message:'Route service unavailable. Please retry.'}); }

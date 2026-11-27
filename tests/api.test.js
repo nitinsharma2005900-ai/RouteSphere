@@ -104,3 +104,10 @@ test('malformed JSON and unknown endpoints return safe correlated errors',async(
  assert.equal((await send('get','/does-not-exist','admin')).status,404);
  assert.equal((await send('get','/routes','dispatcher')).status,200);assert.equal((await send('get','/audit','admin')).status,200);
 });
+
+test('empty route and maintenance reports preserve zero values without sample rows',async()=>{
+ const {PassThrough}=require('node:stream');const Pdf=require('../server/pdfGenerator');
+ async function capture(name,render){const stream=new PassThrough();const chunks=[];stream.on('data',chunk=>chunks.push(chunk));const ended=new Promise(resolve=>stream.on('end',resolve));render(stream);await ended;fs.writeFileSync(`test-results/${name}.pdf`,Buffer.concat(chunks));}
+ await capture('route-zero',stream=>Pdf.generateRouteOptimizationReport({algorithm_used:'ZERO_TEST',total_distance_km:0,baseline_distance_km:0,distance_savings_km:0,percentage_savings:0,total_duration_min:0,total_demand_kg:0,optimized_stops:[]},stream));
+ await capture('maintenance-zero',stream=>Pdf.generateMaintenanceReport([],[],stream));
+});

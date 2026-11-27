@@ -42,10 +42,12 @@ jobs:
         with: {python-version: '3.13'}
       - run: npm ci
       - run: pip install -r services/optimizer/requirements.txt
+      - run: pip install pypdf==7.1.0
       - run: npm run lint
       - run: npm run typecheck
       - run: npm audit --audit-level=high
       - run: npm test
+      - run: python -m pytest tests/test_pdf_reports.py --junitxml=artifacts/pdf.xml -v
       - run: npm run test:postgres
       - run: node scripts/verify_redis.js
       - run: python -m pytest services/optimizer --junitxml=artifacts/pytest.xml -v
@@ -59,6 +61,7 @@ jobs:
           path: |
             artifacts/browser-results.json
             artifacts/pytest.xml
+            artifacts/pdf.xml
             artifacts/screenshots
   containers:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

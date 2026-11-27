@@ -33,11 +33,11 @@ class PdfReportGenerator {
     doc.fontSize(10).font('Helvetica').fillColor('#374151')
        .text(`Name: ${shipment.senderName || 'Logistics Depot'}`, 40, 210)
        .text(`Address: ${shipment.senderAddress || 'Depot Facility'}`, 40, 225, { width: 230 })
-       .text(`Coordinates: ${shipment.senderLat?.toFixed(4) || '37.6547'}, ${shipment.senderLng?.toFixed(4) || '-122.4077'}`, 40, 255);
+       .text(`Coordinates: ${shipment.senderLat?.toFixed(4) ?? 'Not recorded'}, ${shipment.senderLng?.toFixed(4) ?? 'Not recorded'}`, 40, 255);
 
     doc.text(`Name: ${shipment.recipientName}`, 300, 210)
        .text(`Address: ${shipment.recipientAddress}`, 300, 225, { width: 230 })
-       .text(`Contact: ${shipment.recipientPhone || '+1 (555) 000-1122'}`, 300, 255);
+       .text(`Contact: ${shipment.recipientPhone || 'Not recorded'}`, 300, 255);
 
     // Cargo Specification Box
     doc.rect(40, 290, 515, 80).fillAndStroke('#f0fdf4', '#059669');
@@ -65,13 +65,11 @@ class PdfReportGenerator {
     doc.strokeColor('#e5e7eb').moveTo(40, y).lineTo(555, y).stroke();
     y += 10;
 
-    const history = (shipment.history && shipment.history.length > 0) ? shipment.history : [
-      { recordedAt: shipment.createdAt || new Date().toISOString(), status: 'PENDING', notes: 'Order created in portal' },
-      { recordedAt: new Date().toISOString(), status: shipment.status, notes: 'Current verified checkpoint' }
-    ];
+    const history = shipment.history || [];
 
     doc.font('Helvetica').fillColor('#1f2937');
-    history.slice(0, 10).forEach(h => {
+    history.forEach(h => {
+      if(y > doc.page.height-100){doc.addPage();y=55;}
       doc.text(new Date(h.recordedAt).toLocaleString(), 40, y);
       doc.text(h.status, 180, y);
       doc.text(h.notes || h.location || 'Automated checkpoint audit', 300, y, { width: 240 });
@@ -112,15 +110,15 @@ class PdfReportGenerator {
     // Origin & Destination Blocks
     doc.fillColor('#64748b').fontSize(8).font('Helvetica-Bold').text('SHIP FROM:', 25, 78);
     doc.fillColor('#0f172a').fontSize(9).font('Helvetica')
-       .text(shipment.senderName || 'RouteSphere Logistics Depot', 25, 90)
-       .text(shipment.senderAddress || '1000 Logistics Blvd, South San Francisco, CA', 25, 102, { width: 200 });
+       .text(shipment.senderName || 'Not recorded', 25, 90)
+       .text(shipment.senderAddress || 'Not recorded', 25, 102, { width: 200 });
 
     doc.fillColor('#64748b').fontSize(8).font('Helvetica-Bold').text('SHIP TO:', 25, 135);
     doc.fillColor('#0f172a').fontSize(12).font('Helvetica-Bold')
        .text(shipment.recipientName, 25, 148);
     doc.fontSize(10).font('Helvetica')
        .text(shipment.recipientAddress, 25, 163, { width: 330 })
-       .text(`Tel: ${shipment.recipientPhone || '+1 (555) 012-7711'}`, 25, 195);
+       .text(`Tel: ${shipment.recipientPhone || 'Not recorded'}`, 25, 195);
 
     // Divider
     doc.strokeColor('#cbd5e1').moveTo(15, 215).lineTo(385, 215).stroke();
@@ -151,7 +149,7 @@ class PdfReportGenerator {
     doc.image(qr,30,435,{fit:[95,95]});
 
     doc.fillColor('#064e3b').fontSize(11).font('Helvetica-Bold')
-       .text('EXPEDITED FREIGHT', 140, 440);
+       .text(`${shipment.priority || 'STANDARD'} FREIGHT`, 140, 440);
     doc.fillColor('#475569').fontSize(8.5).font('Helvetica')
        .text('1. Scan QR upon warehouse receiving & dispatch.', 140, 460)
        .text('2. Keep dry, upright orientation required.', 140, 475)
@@ -185,8 +183,8 @@ class PdfReportGenerator {
        .text(`Manifest ID: ${manifestData.manifestId || 'MNF-' + Date.now().toString().slice(-6)}`, 40, 100);
     doc.fontSize(10).font('Helvetica').fillColor('#475569')
        .text(`Date: ${manifestData.date || new Date().toISOString().split('T')[0]}`, 40, 118)
-       .text(`Assigned Driver: ${manifestData.driverName || 'David Miller'}`, 40, 132)
-       .text(`Assigned Vehicle: ${manifestData.vehicleNumber || 'RS-TRK-01 (eCascadia)'}`, 280, 118)
+       .text(`Assigned Driver: ${manifestData.driverName || 'Unassigned'}`, 40, 132)
+       .text(`Assigned Vehicle: ${manifestData.vehicleNumber || 'Unassigned'}`, 280, 118)
        .text(`Depot Location: ${manifestData.depotName || 'San Francisco Central Hub (WH-SFO)'}`, 280, 132);
 
     doc.strokeColor('#10b981').lineWidth(1).moveTo(40, 155).lineTo(555, 155).stroke();
@@ -203,13 +201,7 @@ class PdfReportGenerator {
        .text('Sign-Off', 490, y);
 
     y += 28;
-    const stops = manifestData.shipments || [
-      { trackingNumber: 'RS-2026-TRK-01', recipient: 'Apex Global Logistics', address: '120 Market St, SF', packages: 2, weight: 85 },
-      { trackingNumber: 'RS-2026-TRK-02', recipient: 'Pacific Transit Hub', address: '450 Mission St, SF', packages: 3, weight: 120 },
-      { trackingNumber: 'RS-2026-TRK-03', recipient: 'Bay Freight Services', address: '900 Folsom St, SF', packages: 1, weight: 60 },
-      { trackingNumber: 'RS-2026-TRK-04', recipient: 'Omni Retailers Depot', address: '1600 Owens St, SF', packages: 4, weight: 190 },
-      { trackingNumber: 'RS-2026-TRK-05', recipient: 'Soma Technology Center', address: '300 4th Street, SF', packages: 2, weight: 75 }
-    ];
+    const stops = manifestData.shipments || [];
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     stops.forEach((s, idx) => {
@@ -222,7 +214,7 @@ class PdfReportGenerator {
       doc.text(s.trackingNumber || `TRK-0${idx + 1}`, 80, y);
       doc.text(`${s.recipient || s.recipientName || 'Client'}\n${s.address || s.recipientAddress || ''}`.slice(0, 45), 180, y, { width: 180 });
       doc.text(`${s.packages || s.packageCount || 1} units`, 370, y);
-      doc.text(`${s.weight || s.weightKg || 50} kg`, 430, y);
+      doc.text(`${s.weight ?? s.weightKg ?? 0} kg`, 430, y);
       doc.rect(495, y - 2, 40, 16).strokeColor('#94a3b8').stroke();
       y += 30;
     });
@@ -257,17 +249,17 @@ class PdfReportGenerator {
     // Key KPIs Bento Cards
     doc.rect(40, 100, 155, 65).fillAndStroke('#f0fdf4', '#10b981');
     doc.fillColor('#064e3b').fontSize(8.5).font('Helvetica-Bold').text('OPTIMIZED DISTANCE', 50, 110);
-    doc.fontSize(18).text(`${routeData.total_distance_km || 18.4} km`, 50, 125);
-    doc.fontSize(8).font('Helvetica').fillColor('#059669').text(`vs ${routeData.baseline_distance_km || 25.6} km FIFO`, 50, 148);
+    doc.fontSize(18).text(`${routeData.total_distance_km ?? 0} km`, 50, 125);
+    doc.fontSize(8).font('Helvetica').fillColor('#059669').text(`vs ${routeData.baseline_distance_km ?? 0} km FIFO`, 50, 148);
 
     doc.rect(215, 100, 155, 65).fillAndStroke('#f0fdf4', '#10b981');
     doc.fillColor('#064e3b').fontSize(8.5).font('Helvetica-Bold').text('DISTANCE SAVED', 225, 110);
-    doc.fontSize(18).text(`${routeData.distance_savings_km || 7.2} km`, 225, 125);
-    doc.fontSize(8).font('Helvetica').fillColor('#059669').text(`Efficiency Gain: ${routeData.percentage_savings || 28.1}%`, 225, 148);
+    doc.fontSize(18).text(`${routeData.distance_savings_km ?? 0} km`, 225, 125);
+    doc.fontSize(8).font('Helvetica').fillColor('#059669').text(`Efficiency Gain: ${routeData.percentage_savings ?? 0}%`, 225, 148);
 
     doc.rect(390, 100, 165, 65).fillAndStroke('#f0fdf4', '#10b981');
     doc.fillColor('#064e3b').fontSize(8.5).font('Helvetica-Bold').text('ESTIMATED DURATION', 400, 110);
-    doc.fontSize(18).text(`${routeData.total_duration_min || 34.5} min`, 400, 125);
+    doc.fontSize(18).text(`${routeData.total_duration_min ?? 0} min`, 400, 125);
     doc.fontSize(8).font('Helvetica').fillColor('#059669').text('CO2 reduction: ~1.9 kg', 400, 148);
 
     // Algorithm & Vehicle Configuration Details
@@ -276,9 +268,9 @@ class PdfReportGenerator {
        .text('Solver Execution Metadata', 40, y);
     y += 18;
     doc.fontSize(9).font('Helvetica').fillColor('#334155')
-       .text(`Algorithm: ${routeData.algorithm_used || 'OR-Tools VRP / 2-Opt Heuristic'}`, 40, y)
+       .text(`Algorithm: ${routeData.algorithm_used || 'No solver recorded'}`, 40, y)
        .text(`Depot Coordinates: 37.6547, -122.4077 (South San Francisco Hub)`, 40, y + 14)
-       .text(`Total Demand Serviced: ${routeData.total_demand_kg || 455} kg / Max Cap: 3000 kg`, 40, y + 28);
+       .text(`Total Demand Serviced: ${routeData.total_demand_kg ?? 0} kg / Max Cap: ${routeData.vehicle_capacity_kg ?? "N/A"} kg`, 40, y + 28);
 
     // Sequence Table
     y += 50;
@@ -292,12 +284,7 @@ class PdfReportGenerator {
        .text('Leg Time', 490, y);
 
     y += 28;
-    const stops = routeData.optimized_stops || [
-      { sequence: 1, id: 'ST-02', address: '450 Mission St, SF', demand_weight_kg: 120, distance_from_prev_km: 4.2, driving_time_min: 8.5 },
-      { sequence: 2, id: 'ST-01', address: '120 Market St, SF', demand_weight_kg: 85, distance_from_prev_km: 1.8, driving_time_min: 4.0 },
-      { sequence: 3, id: 'ST-03', address: '900 Folsom St, SF', demand_weight_kg: 60, distance_from_prev_km: 3.5, driving_time_min: 7.0 },
-      { sequence: 4, id: 'ST-04', address: '1600 Owens St, SF', demand_weight_kg: 190, distance_from_prev_km: 4.1, driving_time_min: 8.2 }
-    ];
+    const stops = routeData.optimized_stops || [];
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     stops.forEach((st, idx) => {
@@ -341,7 +328,7 @@ class PdfReportGenerator {
     doc.fillColor('#111827').fontSize(14).font('Helvetica-Bold')
        .text(`Shipment: ${shipment.trackingNumber}`, 40, 115);
     doc.fontSize(10).font('Helvetica').fillColor('#4b5563')
-       .text(`Delivered Timestamp: ${podData.deliveredAt || new Date().toISOString()}`, 40, 135)
+       .text(`Delivered Timestamp: ${podData.deliveredAt || 'Not recorded'}`, 40, 135)
        .text(`GPS Record: Lat ${podData.deliveryLat ?? shipment.recipientLat}, Lng ${podData.deliveryLng ?? shipment.recipientLng}`, 40, 150);
 
     // Recipient Details Card
@@ -351,7 +338,7 @@ class PdfReportGenerator {
     doc.fontSize(10).font('Helvetica').fillColor('#1f2937')
        .text(`Signer Name: ${podData.recipientName || shipment.recipientName}`, 55, 210)
        .text(`Identity verification: Recipient supplied name`, 55, 225)
-       .text(`Carrier Agent: ${shipment.assignedDriverId || 'David Miller (Certified Driver)'}`, 55, 240)
+       .text(`Carrier Agent: ${shipment.assignedDriverId || 'Not recorded'}`, 55, 240)
        .text(`Delivery Address: ${shipment.recipientAddress}`, 290, 210, { width: 245 });
 
     // Signature Box
@@ -363,13 +350,13 @@ class PdfReportGenerator {
     doc.fontSize(13).font('Courier-Bold').fillColor('#064e3b')
        .text(`/s/ ${podData.recipientName || shipment.recipientName}`, 50, 390);
     doc.fontSize(8.5).font('Courier').fillColor('#475569')
-       .text(`Digitally Signed: ${podData.deliveredAt || new Date().toISOString()}`, 50, 375);
+       .text(`Digitally Signed: ${podData.deliveredAt || 'Not recorded'}`, 50, 375);
 
     // Delivery Notes
     doc.fontSize(12).font('Helvetica-Bold').fillColor('#064e3b')
        .text('Driver Notes & Exceptions', 320, 290);
     doc.fontSize(10).font('Helvetica').fillColor('#374151')
-       .text(podData.notes || 'Package handed directly to authorized recipient in intact condition without exceptions.', 320, 315, { width: 220 });
+       .text(podData.notes || 'No notes recorded', 320, 315, { width: 220 });
 
     // Legal Chain of Custody Seal
     doc.rect(40, 440, 515, 60).fill('#ecfdf5');
@@ -398,7 +385,7 @@ class PdfReportGenerator {
     doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold')
        .text('FLEET MAINTENANCE & ASSET AUDIT', 40, 25);
     doc.fontSize(10).font('Helvetica')
-       .text('Preventative Maintenance, Work Orders & DOT Compliance Records', 40, 52);
+       .text('Preventative maintenance and recorded work orders', 40, 52);
 
     // Metrics Overview
     const totalRecords = records?.length ?? 0;
@@ -431,11 +418,7 @@ class PdfReportGenerator {
        .text('Status', 485, y);
 
     y += 28;
-    const maintenanceList = (records && records.length > 0) ? records : [
-      { vehicleId: 'RS-TRK-04', maintenanceType: 'BRAKE_SERVICE', description: 'Brake pads replacement and hydraulic fluid flush', cost: 650, status: 'SCHEDULED' },
-      { vehicleId: 'RS-TRK-01', maintenanceType: 'ROUTINE_INSPECTION', description: 'Quarterly electric drivetrain & battery diagnostics', cost: 350, status: 'COMPLETED' },
-      { vehicleId: 'RS-TRK-05', maintenanceType: 'TIRE_ROTATION', description: 'Commercial Michelin radial tire rotation and balancing', cost: 420, status: 'COMPLETED' }
-    ];
+    const maintenanceList = records || [];
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     maintenanceList.forEach((m, idx) => {
@@ -447,7 +430,7 @@ class PdfReportGenerator {
       doc.text(m.vehicleId, 45, y);
       doc.text(m.maintenanceType || 'ROUTINE', 120, y);
       doc.text((m.description || 'Routine service').slice(0, 32), 240, y);
-      doc.text(`$${m.cost || 250}`, 410, y);
+      doc.text(`$${m.cost ?? 0}`, 410, y);
       doc.text(m.status || 'SCHEDULED', 485, y);
       y += 24;
     });
@@ -494,7 +477,7 @@ class PdfReportGenerator {
     doc.rect(300, y, 115, 65).fillAndStroke('#f0fdf4', '#10b981');
     doc.fillColor('#064e3b').fontSize(8).font('Helvetica-Bold').text('FLEET UTILIZATION', 308, y + 10);
     doc.fontSize(18).text(`${utilizationRate}%`, 308, y + 25);
-    doc.fontSize(7.5).font('Helvetica').fillColor('#059669').text(`${kpis?.fleetActive || 12}/15 Assets Active`, 308, y + 48);
+    doc.fontSize(7.5).font('Helvetica').fillColor('#059669').text(`${kpis?.fleetActive ?? 0}/${kpis?.fleetTotal ?? 0} Assets Active`, 308, y + 48);
 
     doc.rect(430, y, 125, 65).fillAndStroke('#fffbeb', '#f59e0b');
     doc.fillColor('#92400e').fontSize(8).font('Helvetica-Bold').text('EXCEPTIONS & DELAYS', 438, y + 10);
@@ -515,15 +498,7 @@ class PdfReportGenerator {
        .text('Daily SLA %', 470, y);
 
     y += 28;
-    const weekly = kpis?.weeklyVolume || [
-      { day: 'Monday', delivered: 42, delayed: 3 },
-      { day: 'Tuesday', delivered: 55, delayed: 4 },
-      { day: 'Wednesday', delivered: 48, delayed: 2 },
-      { day: 'Thursday', delivered: 63, delayed: 5 },
-      { day: 'Friday', delivered: 71, delayed: 3 },
-      { day: 'Saturday', delivered: 35, delayed: 1 },
-      { day: 'Sunday', delivered: 22, delayed: 0 }
-    ];
+    const weekly = kpis?.weeklyVolume || [];
 
     doc.font('Helvetica').fontSize(8.5).fillColor('#1e293b');
     weekly.forEach((w, idx) => {
@@ -533,7 +508,7 @@ class PdfReportGenerator {
         doc.fillColor('#1e293b');
       }
       const total = w.delivered + w.delayed;
-      const rate = total > 0 ? ((w.delivered / total) * 100).toFixed(1) : '100.0';
+      const rate = total > 0 ? ((w.delivered / total) * 100).toFixed(1) : 'N/A';
       doc.text(w.day, 50, y);
       doc.text(`${w.delivered} units`, 180, y);
       doc.text(`${w.delayed} units`, 330, y);

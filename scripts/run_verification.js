@@ -15,6 +15,8 @@ async function run(name,command,args){
 async function main(){
  await run('lint','npm',['run','lint']);await run('typecheck','npm',['run','typecheck']);
  await Promise.all([run('api','node',['--test','tests/api.test.js']),run('pytest','python',['-m','pytest','services/optimizer','--junitxml=artifacts/pytest.xml','-q']),run('postgres','node',['--test','tests/postgres.test.js']),run('security','npm',['audit','--json'])]);
+ await run('pdf-tests','python',['-m','pytest','tests/test_pdf_reports.py','--junitxml=artifacts/pdf.xml','-q']);
+ await run('route-benchmark','python',['scripts/benchmark_optimizer.py']);
  await run('build','npm',['run','build']);
  fs.writeFileSync('artifacts/verification.json',JSON.stringify({date:'2026-11-28',timezone:'Asia/Calcutta',results},null,2));
  process.exitCode=results.some(r=>r.exitCode!==0)?1:0;
