@@ -169,7 +169,7 @@ export default function AdminDashboard() {
         {/* KPI Bento Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-md">
-            <span className="text-[11px] text-slate-400 uppercase font-semibold">TOTAL ACTIVE SHIPMENTS</span>
+            <span className="text-[11px] text-slate-400 uppercase font-semibold">TOTAL SHIPMENTS</span>
             <div className="text-3xl font-extrabold text-white mt-1">{kpis.totalShipments ?? 0}</div>
             <span className="text-[10px] text-emerald-400 mt-1 block">Live across 5 regional depots</span>
           </div>

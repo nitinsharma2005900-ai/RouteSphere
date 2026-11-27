@@ -296,6 +296,7 @@ app.post('/api/dispatch/report-delay', authenticate, (req, res) => {
   if (sIdx === -1) return res.status(404).json({ error: 'Shipment not found' });
 
   if (!['ADMIN','DISPATCHER','DRIVER'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
+  if(['DELIVERED','CANCELLED'].includes(shipments[sIdx].status))return res.status(409).json({error:'Closed shipments cannot receive a new transit delay'});
   if (typeof reason !== 'string' || !reason.trim() || !Number.isFinite(Number(delayMinutes)) || Number(delayMinutes) < 0 || Number(delayMinutes) > 1440) return res.status(400).json({ error: 'Provide a reason and delay of 0-1440 minutes' });
   shipments[sIdx].isDelayed = true;
   shipments[sIdx].delayReason = reason || 'Traffic congestion / weather';
@@ -307,18 +308,6 @@ app.post('/api/dispatch/report-delay', authenticate, (req, res) => {
   db.saveCollection('shipments', shipments);
 
   notify(shipments[sIdx], 'DELAY_ALERT', reason);
-  // Add notification
-  const notifications = db.getCollection('notifications');
-  notifications.unshift({
-    id: `NOTIF-${Date.now()}`,
-    userId: shipments[sIdx].customerId,
-    type: 'DELAY_ALERT',
-    title: `Delay Reported for ${shipments[sIdx].trackingNumber}`,
-    message: `Delay Reason: ${reason || 'Heavy transit congestion'}. New ETA calculated.`,
-    isRead: false,
-    createdAt: new Date().toISOString()
-  });
-  db.saveCollection('notifications', notifications);
 
   res.json({ success: true, shipment: shipments[sIdx] });
 });
